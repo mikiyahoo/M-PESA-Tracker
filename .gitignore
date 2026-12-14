@@ -1,0 +1,11 @@
+node_modules/
+.next/
+.env*.local
+.env
+# local database, uploads and backups of them
+.data/
+.data-*/
+next-env.d.ts
+*.tsbuildinfo
+# local launcher for Claude's preview, not part of the app
+.claude/
