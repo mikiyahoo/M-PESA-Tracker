@@ -70,26 +70,39 @@ export function Icon({ name }: { name: IconName }) {
   );
 }
 
-/** Items by status around a ring, with the share that is done in the middle. */
-function Ring({ counts, total, done }: { counts: Record<StatusKey, number>; total: number; done: number }) {
+/** Items by status as the coloured parts of a circle (100 by 100 drawing). */
+export function Segments({ counts, total }: { counts: Record<StatusKey, number>; total: number }) {
   const len = 2 * Math.PI * 42;
   const shown = STATUS_KEYS.filter((k) => counts[k]);
   const gap = shown.length > 1 ? 3 : 0;
   let from = 0;
+  return shown.map((k) => {
+    const part = (counts[k] / total) * len;
+    const at = from;
+    from += part;
+    return (
+      <circle
+        key={k}
+        cx="50"
+        cy="50"
+        r="42"
+        style={{ stroke: STATUS[k][1] }}
+        strokeDasharray={`${Math.max(1, part - gap)} ${len}`}
+        strokeDashoffset={-at}
+        transform="rotate(-90 50 50)"
+      >
+        <title>{`${STATUS[k][0]}: ${counts[k]}`}</title>
+      </circle>
+    );
+  });
+}
+
+/** Items by status around a ring, with the share that is done in the middle. */
+function Ring({ counts, total, done }: { counts: Record<StatusKey, number>; total: number; done: number }) {
   return (
     <svg className="ring" viewBox="0 0 100 100" role="img" aria-label={`${done} of ${total} done`}>
       <circle cx="50" cy="50" r="42" />
-      {shown.map((k) => {
-        const part = (counts[k] / total) * len;
-        const dash = `${Math.max(1, part - gap)} ${len}`;
-        const at = from;
-        from += part;
-        return (
-          <circle key={k} cx="50" cy="50" r="42" style={{ stroke: STATUS[k][1] }} strokeDasharray={dash} strokeDashoffset={-at} transform="rotate(-90 50 50)">
-            <title>{`${STATUS[k][0]}: ${counts[k]}`}</title>
-          </circle>
-        );
-      })}
+      <Segments counts={counts} total={total} />
       <text x="50" y="51" textAnchor="middle" dominantBaseline="middle">
         {total ? Math.round((done / total) * 100) : 0}%
       </text>

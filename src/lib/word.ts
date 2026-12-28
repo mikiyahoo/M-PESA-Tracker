@@ -55,6 +55,7 @@ function reportBlocks(person: PersonDTO, r: ReportDTO): (Paragraph | Table)[] {
     );
     if (a.summary) out.push(p([run(a.summary)], { bullet: true, spacingAfter: 40 }));
     a.items.forEach((x) => out.push(p([run(x)], { bullet: true, spacingAfter: 40 })));
+    if (a.high) out.push(p([run("High priority", { bold: true })], { bullet: true, spacingAfter: 40 }));
     const meta = [
       ...a.metrics.map((m) => `${m.label}: ${m.value}`),
       a.targetDate ? `Target: ${fmtDate(a.targetDate)}${a.previousTarget ? ` (moved from ${a.previousTarget})` : ""}` : "",
@@ -80,6 +81,7 @@ function reportBlocks(person: PersonDTO, r: ReportDTO): (Paragraph | Table)[] {
           cell(
             [
               ...(pl.items.length > 1 ? pl.items.map((x) => p([run(x)], { bullet: true, spacingAfter: 20 })) : [p([run(pl.items[0] || "")])]),
+              ...(pl.high ? [p([run("High priority", { bold: true })])] : []),
               ...(pl.due ? [p([run(`Due ${fmtDate(pl.due)}`, { bold: true })])] : []),
             ],
             { width: 60 },
@@ -106,12 +108,15 @@ function personHeader(person: PersonDTO): Paragraph[] {
       children: [run(`Weekly Status Update – ${person.department}`, { bold: true, color: RED, size: 32 })],
     }),
     p([run("Name: ", { bold: true }), run(person.name)]),
-    p([
-      run("Job title: ", { bold: true }),
-      run(person.jobTitle || "—"),
-      run("  |  Department: ", { bold: true }),
-      run(person.department + (person.section ? ` · ${person.section}` : "")),
-    ], { spacingAfter: 240 }),
+    p(
+      [
+        run("Job title: ", { bold: true }),
+        run(person.jobTitle || "—"),
+        run("  |  Department: ", { bold: true }),
+        run(person.department + (person.section ? ` · ${person.section}` : "")),
+      ],
+      { spacingAfter: 240 },
+    ),
   ];
 }
 

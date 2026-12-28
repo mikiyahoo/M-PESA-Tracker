@@ -133,8 +133,8 @@ export default function Submit({
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
-      router.push(`/reports?week=${list[0].week}`);
-      router.refresh();
+      // A full page load: push and refresh together can leave the form stuck when the server is slow.
+      window.location.assign(`/reports?week=${list[0].week}`);
     } catch (e) {
       setSaving(false);
       setStatus({ text: "Could not save: " + ((e as Error).message || "error"), err: true });
@@ -350,7 +350,16 @@ export default function Submit({
             onAdd={() =>
               update(
                 (w) =>
-                  void w.accomplishments.push({ project: "", summary: "", items: [], status: "in_progress", metrics: [], targetDate: "", previousTarget: "" }),
+                  void w.accomplishments.push({
+                    project: "",
+                    summary: "",
+                    items: [],
+                    status: "in_progress",
+                    metrics: [],
+                    targetDate: "",
+                    previousTarget: "",
+                    high: false,
+                  }),
               )
             }
           >
@@ -381,6 +390,10 @@ export default function Submit({
                   <textarea rows={2} value={a.summary} onChange={(e) => update((w) => void (w.accomplishments[i].summary = e.target.value))} />
                 </label>
                 <ListArea label="More points, one per line (optional)" value={a.items} onChange={(v) => update((w) => void (w.accomplishments[i].items = v))} />
+                <label className="tick">
+                  <input type="checkbox" checked={a.high} onChange={(e) => update((w) => void (w.accomplishments[i].high = e.target.checked))} />
+                  High priority
+                </label>
                 <div className="foot">
                   <MetricsInput value={a.metrics} onChange={(v) => update((w) => void (w.accomplishments[i].metrics = v))} />
                   <button className="text del" onClick={() => update((w) => void w.accomplishments.splice(i, 1))}>
@@ -391,7 +404,11 @@ export default function Submit({
             ))}
           </Section>
 
-          <Section title="2. This week's priorities" add="Add priority" onAdd={() => update((w) => void w.plan.push({ project: "", items: [], due: "" }))}>
+          <Section
+            title="2. This week's priorities"
+            add="Add priority"
+            onAdd={() => update((w) => void w.plan.push({ project: "", items: [], due: "", high: false }))}
+          >
             {W.plan.map((p, i) => (
               <div className="item" key={`${cur}-${i}-${W.accomplishments.length}-${W.plan.length}-${W.challenges.length}`}>
                 <div className="cols two">
@@ -409,6 +426,10 @@ export default function Submit({
                   value={p.items}
                   onChange={(v) => update((w) => void (w.plan[i].items = v))}
                 />
+                <label className="tick">
+                  <input type="checkbox" checked={p.high} onChange={(e) => update((w) => void (w.plan[i].high = e.target.checked))} />
+                  High priority
+                </label>
                 <div>
                   <button className="text del" onClick={() => update((w) => void w.plan.splice(i, 1))}>
                     Remove priority

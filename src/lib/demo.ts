@@ -25,6 +25,7 @@ type Project = {
   items?: string[];
   metrics?: [string, string][];
   due?: number;
+  high?: boolean;
   next?: string;
 };
 type Person = { email: string; name: string; job: string; dept: string; role: Role; missing?: boolean; projects: Project[]; asks?: Challenge[] };
@@ -48,6 +49,7 @@ const PEOPLE: Person[] = [
       {
         name: "Q1 design roadmap",
         weeks: [null, null, "in_progress", "in_progress", "in_review"],
+        high: true,
         now: "Draft roadmap shared with department heads for comments.",
         due: 11,
         next: "Collect comments and agree the final list.",
@@ -64,6 +66,7 @@ const PEOPLE: Person[] = [
       {
         name: "Bill payment redesign",
         weeks: ["in_progress", "in_progress", "in_review", "in_development", "testing"],
+        high: true,
         now: "Screens built and in UAT with the support team.",
         items: ["Saved billers now appear first.", "The receipt can be shared as an image."],
         metrics: [
@@ -126,6 +129,7 @@ const PEOPLE: Person[] = [
       {
         name: "Merchant QR payments",
         weeks: ["in_development", "in_development", "testing", "testing", "live"],
+        high: true,
         now: "Live with 40 pilot merchants; first week had no failed payments.",
         next: "Open the pilot to 200 merchants.",
       },
@@ -149,6 +153,7 @@ const PEOPLE: Person[] = [
       {
         name: "Refund flow testing",
         weeks: [null, "testing", "testing", "testing", "testing"],
+        high: true,
         now: "Second round of testing under way; six defects are open.",
         metrics: [
           ["Test execution", "74%"],
@@ -265,12 +270,14 @@ export async function ensureDemo() {
             metrics: last ? (x.metrics ?? []).map(([label, value]) => ({ label, value })) : [],
             targetDate: last && x.due ? ymd(addDays(newest, 7 + x.due)) : "",
             previousTarget: "",
+            high: !!x.high,
           })),
           challenges: last ? (p.asks ?? []) : [],
           plan: ahead.map((x) => ({
             project: x.name,
             items: [last ? x.next! : "Move the work to its next step."],
             due: last && x.due ? ymd(addDays(newest, 7 + x.due)) : "",
+            high: !!x.high,
           })),
           personal: "",
         };

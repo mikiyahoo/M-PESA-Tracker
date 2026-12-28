@@ -268,7 +268,10 @@ export default function Reports({
                     <span className="no">1.{i + 1}</span>
                     <div>
                       <div className="uh">
-                        <h3>{a.project}</h3>
+                        <h3>
+                          {a.project}
+                          {a.high && <span className="hi">High priority</span>}
+                        </h3>
                         {own ? <StatusPick k={a.status} label={a.project} onPick={(v) => changeStatus(i, v)} /> : <Status k={a.status} />}
                       </div>
                       {a.summary && (
@@ -319,7 +322,10 @@ export default function Reports({
                 {r.plan.map((p, i) => (
                   <li key={i} className="plan">
                     <span className="no">{i + 1}</span>
-                    <h3>{p.project}</h3>
+                    <h3>
+                      {p.project}
+                      {p.high && <span className="hi">High priority</span>}
+                    </h3>
                     <div>
                       {p.items.length > 1 ? (
                         <ul>

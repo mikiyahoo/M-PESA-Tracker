@@ -90,8 +90,8 @@ function finishItem(a: RawItem, year: number) {
     (a.missed
       ? "missed"
       : a.achievements.length
-        ? statusOf(a.achievements.join(" ")) ?? statusOf(all, true) ?? (metrics.length ? "testing" : "in_progress")
-        : statusOf(all) ?? "in_progress");
+        ? (statusOf(a.achievements.join(" ")) ?? statusOf(all, true) ?? (metrics.length ? "testing" : "in_progress"))
+        : (statusOf(all) ?? "in_progress"));
   const pt = new RegExp("pushed from\\s+(" + MRE + ")[^.]*?to\\s+(" + MRE + ")", "i").exec(all);
   const tg = new RegExp("(?:target go-?live date|go-?live|live|planned to go live on)\\s*:?\\s*(?:on\\s+)?(" + MRE + ")", "i").exec(all);
   return {
@@ -105,7 +105,11 @@ function finishItem(a: RawItem, year: number) {
   };
 }
 
-type LocalWeek = WeekContent & { author: string | null; jobTitle: string | null; department: string | null; periodStart: string | null };
+// normalizeWeek finds "high priority" in the words afterwards
+type LocalWeek = Omit<WeekContent, "accomplishments" | "plan"> & {
+  accomplishments: Omit<WeekContent["accomplishments"][number], "high">[];
+  plan: Omit<WeekContent["plan"][number], "high">[];
+} & { author: string | null; jobTitle: string | null; department: string | null; periodStart: string | null };
 
 export function parseLocal(text: string): LocalWeek {
   const lines = text
@@ -175,7 +179,10 @@ export function parseLocal(text: string): LocalWeek {
       // "| 1 | Project | Outcomes |" from Word tables, or "1 | Project | Outcomes" from PDFs and pasted text
       const row = l.startsWith("|") ? l : /^\d+\s*\|/.test(l) ? "| " + l + (l.trim().endsWith("|") ? "" : " |") : "";
       if (row) {
-        const cells = row.split("|").slice(1, -1).map((c) => c.trim());
+        const cells = row
+          .split("|")
+          .slice(1, -1)
+          .map((c) => c.trim());
         if (cells.length >= 3 && cells[1] && !/^project/i.test(cells[1])) {
           const items = cells[2]
             .split(/\s+\/\s+|;\s*/)

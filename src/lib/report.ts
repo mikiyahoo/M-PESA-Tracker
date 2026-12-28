@@ -38,6 +38,7 @@ export const AccomplishmentSchema = z.object({
   metrics: z.array(MetricSchema),
   targetDate: dateStr,
   previousTarget: z.string(),
+  high: z.boolean().default(false),
 });
 
 export const ChallengeSchema = z.object({
@@ -50,6 +51,7 @@ export const PlanSchema = z.object({
   project: z.string(),
   items: z.array(z.string()),
   due: dateStr,
+  high: z.boolean().default(false),
 });
 
 /** The content of one person's update for one week. */
@@ -114,23 +116,37 @@ export type PersonDTO = {
 };
 export type TeamData = { people: PersonDTO[]; reports: ReportDTO[]; departments: { id: string; name: string }[] };
 
+/** Marked high priority in the form, or said so in the report's own words. */
+const saysHigh = (...text: string[]) => /\b(high(est)?[- ]priority|top[- ]priority|urgent)\b/i.test(text.join(" "));
+const isHighLabel = (x: string) => /^(high[- ]priority|urgent)[.!]?$/i.test(x.trim());
+
+/** A week as a reader returns it: parts may be missing, and "high priority" is still only in the words. */
+export type LooseWeek = Partial<Omit<WeekContent, "accomplishments" | "challenges" | "plan">> & {
+  accomplishments?: Partial<Accomplishment>[];
+  challenges?: Partial<Challenge>[];
+  plan?: Partial<PlanItem>[];
+};
+
 /** Make loosely-shaped data (AI output, old records) safe to render and save. */
-export function normalizeWeek(w: Partial<WeekContent> | null | undefined): WeekContent {
+export function normalizeWeek(w: LooseWeek | null | undefined): WeekContent {
   const s = (v: unknown) => (v == null ? "" : String(v));
-  const arr = <T,>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+  const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+  const words = (v: unknown) => arr<unknown>(v).map(s).filter(Boolean);
+  const list = (v: unknown) => words(v).filter((x) => !isHighLabel(x));
   return {
     weekNo: s(w?.weekNo),
     personal: s(w?.personal),
     accomplishments: arr<Partial<Accomplishment>>(w?.accomplishments).map((a) => ({
       project: s(a.project),
       summary: s(a.summary),
-      items: arr<unknown>(a.items).map(s).filter(Boolean),
+      items: list(a.items),
       status: (a.status && a.status in STATUS ? a.status : "in_progress") as StatusKey,
       metrics: arr<{ label?: unknown; value?: unknown }>(a.metrics)
         .filter((m) => m && m.label)
         .map((m) => ({ label: s(m.label), value: s(m.value) })),
       targetDate: isoDate(s(a.targetDate)),
       previousTarget: s(a.previousTarget),
+      high: a.high ?? saysHigh(s(a.project), s(a.summary), ...words(a.items)),
     })),
     challenges: arr<Partial<Challenge>>(w?.challenges).map((c) => ({
       title: s(c.title),
@@ -139,12 +155,9 @@ export function normalizeWeek(w: Partial<WeekContent> | null | undefined): WeekC
     })),
     plan: arr<Partial<PlanItem> & { detail?: string }>(w?.plan).map((p) => ({
       project: s(p.project),
-      items: arr<unknown>(p.items).map(s).filter(Boolean).length
-        ? arr<unknown>(p.items).map(s).filter(Boolean)
-        : p.detail
-          ? [s(p.detail)]
-          : [],
+      items: list(p.items).length ? list(p.items) : p.detail ? [s(p.detail)] : [],
       due: isoDate(s(p.due)),
+      high: p.high ?? saysHigh(s(p.project), s(p.detail), ...words(p.items)),
     })),
   };
 }

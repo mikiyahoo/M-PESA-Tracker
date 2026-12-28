@@ -1,10 +1,11 @@
 "use client";
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { followThrough, pct, statusCounts } from "@/lib/analytics";
+import { followThrough, pct, priorities, statusCounts } from "@/lib/analytics";
 import { CHALLENGE_KIND, DONE, type PersonDTO, type ReportDTO, type TeamData } from "@/lib/report";
-import { fmtDate, nextWeek, parseDate, prevWeek, today, weekLabel } from "@/lib/weeks";
+import { addDays, fmtDate, nextWeek, parseDate, prevWeek, today, weekLabel, ymd } from "@/lib/weeks";
 import Present, { pages, Rows, shortSlides, type Slide } from "./Present";
+import { PriorityMap, sortTeam, TeamBoard, TeamCircles } from "./Team";
 import { Card, KeyText, Lines, ProgressCard, Stack, Status, WeekStrip, plural, stripWeeks } from "./ui";
 
 export default function Overview({ data, aiEnabled, aiName, defaultDept }: { data: TeamData; aiEnabled: boolean; aiName: string; defaultDept: string }) {
@@ -145,12 +146,39 @@ export default function Overview({ data, aiEnabled, aiName, defaultDept }: { dat
       ),
     })),
   ];
-  const short = shortSlides([
-    { title: "Completed", icon: "check", sub: weekLabel(k), lines: lines(finished) },
-    { title: "In progress", icon: "clock", sub: weekLabel(k), lines: lines(moving) },
-    { title: "Needs attention", icon: "alert", sub: weekLabel(k), lines: askLines },
-    { title: "Next week", icon: "arrow", sub: weekLabel(nextWeek(k)), lines: planLines },
-  ]);
+  const team = sortTeam(subs);
+  // An older week is judged by the dates of its own time, not by today's.
+  const until = ymd(addDays(parseDate(k)!, 13));
+  const urgent = priorities(
+    inn.map((s) => ({ id: s.p.id, who: s.p.name, r: s.r })),
+    today() < until ? today() : until,
+  );
+  const teamSlides = pages("Team progress", team, 8, (part) => <TeamCircles people={part} />, <p>{weekLabel(k)}</p>).map((s) => ({
+    ...s,
+    group: { name: "Team progress", count: team.length, icon: "people" as const },
+  }));
+  // Two items a lane is what fits on one slide
+  const perLane = new Map<string, number>();
+  const urgentParts: (typeof urgent)[] = [];
+  for (const x of urgent) {
+    const n = perLane.get(x.lane) ?? 0;
+    perLane.set(x.lane, n + 1);
+    (urgentParts[Math.floor(n / 2)] ??= []).push(x);
+  }
+  const urgentSlides = pages("High priority", urgentParts, 1, ([part]) => <PriorityMap items={part} all={urgent} />, <p>{weekLabel(k)}</p>).map((s) => ({
+    ...s,
+    group: { name: "High priority", count: urgent.length, icon: "flag" as const },
+  }));
+  const short = [
+    ...teamSlides,
+    ...urgentSlides,
+    ...shortSlides([
+      { title: "Completed", icon: "check", sub: weekLabel(k), lines: lines(finished) },
+      { title: "In progress", icon: "clock", sub: weekLabel(k), lines: lines(moving) },
+      { title: "Support and risks", icon: "chat", sub: weekLabel(k), lines: askLines.slice(missed.length) },
+      { title: "Next week", icon: "arrow", sub: weekLabel(nextWeek(k)), lines: planLines },
+    ]),
+  ];
   const full: Slide[] = [
     {
       title: weekLabel(k),
@@ -164,27 +192,8 @@ export default function Overview({ data, aiEnabled, aiName, defaultDept }: { dat
         </>
       ),
     },
-    ...pages(
-      "The week at a glance",
-      subs,
-      8,
-      (part) => (
-        <>
-          <Stack counts={tot} />
-          <Rows
-            lines={part.map((x) => ({
-              title: x.p.name,
-              text: x.p.jobTitle,
-              icon: x.r ? ("check" as const) : ("clock" as const),
-              tag: x.r ? plural(x.r.accomplishments.length, "item") : "Not submitted",
-            }))}
-          />
-        </>
-      ),
-      <p>
-        {done} of {plural(acc.length, "item")} done
-      </p>,
-    ),
+    ...teamSlides,
+    ...urgentSlides,
     ...pages("Needs attention", askLines, 6, (part) => <Rows lines={part} />),
     ...inn.flatMap((x) =>
       pages(
@@ -264,6 +273,28 @@ export default function Overview({ data, aiEnabled, aiName, defaultDept }: { dat
       </div>
 
       <WeekStrip weeks={tdata} picked={k} onPick={pickWeek} />
+
+      {inn.length > 0 && (
+        <section className="block big">
+          <div className="bh">
+            <h2>Team progress</h2>
+            <span className="n">
+              {inn.length} of {scope.length} submitted
+            </span>
+          </div>
+          <TeamBoard people={team} link={link} />
+        </section>
+      )}
+      {urgent.length > 0 && (
+        <section className="block big">
+          <div className="bh">
+            <h2>High priority</h2>
+            <span className="n">{urgent.length}</span>
+          </div>
+          <p className="note">Marked high priority, blocked, late, or due within 7 days. The circle shows who holds it.</p>
+          <PriorityMap items={urgent} link={link} />
+        </section>
+      )}
 
       {(digest.text || digest.status) && (
         <div className="digest" aria-live="polite">
