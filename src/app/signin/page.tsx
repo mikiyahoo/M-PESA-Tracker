@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { AuthError } from "next-auth";
 import { demoMode, devLoginEnabled, entraConfigured, signIn } from "@/auth";
+import { temporaryDb } from "@/db";
 import { Icon, type IconName } from "@/components/ui";
 import { getCurrentUser } from "@/lib/access";
 import { DEMO_VIEWS, demoEnabled, ensureDemo, localAccounts, removeDemo } from "@/lib/demo";
@@ -22,8 +23,6 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   if (await getCurrentUser()) redirect("/");
   const { error } = await searchParams;
   const { hasDemo, others } = await localAccounts();
-
-  const noDatabase = demoMode && !devLoginEnabled && !process.env.DATABASE_URL;
 
   async function signInAs(fd: FormData) {
     "use server";
@@ -87,13 +86,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
             </div>
           )}
 
-          {noDatabase && (
-            <div className="banner warn" style={{ margin: 0 }}>
-              The demo needs a database to save to. In Vercel, open the project&apos;s Storage tab, add a Postgres database, then redeploy.
-            </div>
-          )}
-
-          {demoEnabled && !noDatabase && (
+          {demoEnabled && (
             <div className="demo">
               <h3>Try a demo account</h3>
               <form action={signInAs}>
@@ -157,7 +150,11 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
             </details>
           )}
           {demoMode && (
-            <p className="note">Public demo with a made-up team. Anyone with the link can see and change what is saved, so don&apos;t add real reports.</p>
+            <p className="note">
+              {temporaryDb
+                ? "Public demo with a made-up team. You can try every change, but changes are temporary and will disappear. Don't add real reports."
+                : "Public demo with a made-up team. Anyone with the link can see and change what is saved, so don't add real reports."}
+            </p>
           )}
           {devLoginEnabled && <p className="note">These accounts work on this computer only and need no password.</p>}
         </div>

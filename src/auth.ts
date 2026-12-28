@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import NextAuth, { type NextAuthConfig } from "next-auth";
 import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 import Credentials from "next-auth/providers/credentials";
@@ -74,11 +74,12 @@ const allowedDomains = (process.env.ALLOWED_EMAIL_DOMAINS || "")
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers,
   // The demo guards nothing private, so its cookie secret can come from the database address when none is set.
+  // Without a database it only ever holds the sample team, and every server copy must read the same cookies.
   secret:
     process.env.AUTH_SECRET ||
     (demoMode
       ? createHash("sha256")
-          .update("demo:" + (process.env.DATABASE_URL || randomUUID()))
+          .update("demo:" + (process.env.DATABASE_URL || "sample data only"))
           .digest("hex")
       : undefined),
   session: { strategy: "jwt", maxAge: 60 * 60 * 12 },

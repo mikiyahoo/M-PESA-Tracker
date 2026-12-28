@@ -1,8 +1,7 @@
 import "server-only";
-import { randomUUID } from "node:crypto";
-import { desc, eq, isNull, like, notInArray, notLike, sql } from "drizzle-orm";
+import { desc, eq, isNull, like, notInArray, notLike, or, sql } from "drizzle-orm";
 import { DEMO_DOMAIN as DOMAIN, demoMode, devLoginEnabled } from "@/auth";
-import { getDb, schema } from "@/db";
+import { getDb, schema, type DB } from "@/db";
 import type { Challenge, Role, StatusKey, WeekContent } from "./report";
 import { addDays, lastWeek, parseDate, ymd } from "./weeks";
 
@@ -194,11 +193,18 @@ export async function removeDemo() {
 
 type Tx = Parameters<Parameters<Awaited<ReturnType<typeof getDb>>["transaction"]>[0]>[0];
 
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
 async function demoDepartments(tx: Tx) {
   const ids: Record<string, string> = {};
   for (const name of [DESIGN, MERCHANT]) {
-    await tx.insert(schema.departments).values({ id: randomUUID(), name }).onConflictDoNothing();
-    const [d] = await tx.select().from(schema.departments).where(eq(schema.departments.name, name));
+    // Fixed ids, so pages keep working when the next click reaches another server copy.
+    const id = "demo-" + slug(name);
+    await tx.insert(schema.departments).values({ id, name }).onConflictDoNothing();
+    const [d] = await tx
+      .select()
+      .from(schema.departments)
+      .where(or(eq(schema.departments.name, name), eq(schema.departments.id, id)));
     ids[name] = d.id;
   }
   return ids;
@@ -236,8 +242,10 @@ export async function resetDemo() {
 
 /** Creates the demo team once: five weeks of reports ending last week. */
 export async function ensureDemo() {
-  if (!demoEnabled) return;
-  const db = await getDb();
+  if (demoEnabled) await seedDemo(await getDb());
+}
+
+export async function seedDemo(db: DB) {
   const newest = parseDate(lastWeek())!;
 
   await db.transaction(async (tx) => {
@@ -281,7 +289,16 @@ export async function ensureDemo() {
           })),
           personal: "",
         };
-        await tx.insert(schema.reports).values({ id: randomUUID(), userId, week: ymd(monday), content, source: "demo data", submittedAt: addDays(monday, 7) });
+        await tx
+          .insert(schema.reports)
+          .values({
+            id: `demo-${slug(p.email.split("@")[0])}-${ymd(monday)}`,
+            userId,
+            week: ymd(monday),
+            content,
+            source: "demo data",
+            submittedAt: addDays(monday, 7),
+          });
       }
     }
   });

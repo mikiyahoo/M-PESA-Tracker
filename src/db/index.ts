@@ -4,6 +4,17 @@ import * as schema from "./schema";
 
 export type DB = PgDatabase<PgQueryResultHKT, typeof schema>;
 
+/**
+ * An online demo without a database: the sample team lives in the server's memory.
+ * Changes work, but are lost when the server restarts, and each server copy has its own.
+ */
+export const temporaryDb =
+  process.env.NODE_ENV === "production" &&
+  process.env.DEMO_MODE === "true" &&
+  !process.env.DATABASE_URL &&
+  !process.env.ALLOW_EMBEDDED_DB &&
+  !process.env.AUTH_MICROSOFT_ENTRA_ID_ID;
+
 type Holder = { db?: Promise<DB> };
 const g = globalThis as unknown as { __wrtDb?: Holder };
 const holder: Holder = (g.__wrtDb ??= {});
@@ -20,6 +31,17 @@ async function connect(): Promise<DB> {
       await tx.unsafe(schema.INIT_SQL);
     });
     return drizzle(client, { schema }) as unknown as DB;
+  }
+  if (temporaryDb) {
+    const { PGlite } = await import("@electric-sql/pglite");
+    const { drizzle } = await import("drizzle-orm/pglite");
+    const client = new PGlite();
+    await client.exec(schema.INIT_SQL);
+    const db = drizzle(client, { schema }) as unknown as DB;
+    // Filled before first use, so a visitor who signed in on another server copy is known here too.
+    const { seedDemo } = await import("@/lib/demo");
+    await seedDemo(db);
+    return db;
   }
   if (process.env.NODE_ENV === "production" && !process.env.ALLOW_EMBEDDED_DB) {
     throw new Error("DATABASE_URL is not set. Set it to your Postgres connection string.");
