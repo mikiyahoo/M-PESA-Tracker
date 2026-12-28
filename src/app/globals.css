@@ -438,3 +438,7 @@ html:has(.deck[open]) { overflow: hidden; }
 
 /* key words inside report text */
 :is(.upd, .plan, .line, .lines, .srow, .sbody) strong { font-weight: 600; color: var(--ink); overflow-wrap: anywhere; }
+
+/* public demo notice */
+.demobar { background: var(--ink); color: var(--bg); font-size: 14px; }
+.demobar .wrap { display: block; padding-block: 8px; }

@@ -1,4 +1,5 @@
 import "server-only";
+import { demoMode } from "@/auth";
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
@@ -13,7 +14,7 @@ const claudeKey = () => !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPI
 /** AI_PROVIDER picks one explicitly; otherwise Claude when a key is set, else Ollama when OLLAMA_MODEL is set. */
 export function aiProvider(): AiProvider | null {
   const p = (process.env.AI_PROVIDER || "").toLowerCase();
-  if (p === "none") return null;
+  if (p === "none" || demoMode) return null; // a public demo must not run up a bill
   if (p === "claude") return claudeKey() ? "claude" : null;
   if (p === "ollama") return ollamaModel() ? "ollama" : null;
   return claudeKey() ? "claude" : ollamaModel() ? "ollama" : null;
@@ -98,15 +99,11 @@ export type ExtractInput =
 
 export async function extractWithClaude(input: ExtractInput): Promise<ExtractResult> {
   const content: Anthropic.Beta.BetaContentBlockParam[] = [];
-  if (input.kind === "pdf")
-    content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: input.data.toString("base64") } });
-  if (input.kind === "image")
-    content.push({ type: "image", source: { type: "base64", media_type: input.mediaType, data: input.data.toString("base64") } });
+  if (input.kind === "pdf") content.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data: input.data.toString("base64") } });
+  if (input.kind === "image") content.push({ type: "image", source: { type: "base64", media_type: input.mediaType, data: input.data.toString("base64") } });
   content.push({
     type: "text",
-    text:
-      `Today is ${today()}. Extract every week of this Weekly Status Update.` +
-      (input.kind === "text" ? `\n\n<document>\n${input.text}\n</document>` : ""),
+    text: `Today is ${today()}. Extract every week of this Weekly Status Update.` + (input.kind === "text" ? `\n\n<document>\n${input.text}\n</document>` : ""),
   });
 
   try {
@@ -120,8 +117,7 @@ export async function extractWithClaude(input: ExtractInput): Promise<ExtractRes
       messages: [{ role: "user", content }],
     });
     if (res.stop_reason === "refusal") throw new AiError("refused", "Claude declined to read this file.");
-    if (res.stop_reason === "max_tokens")
-      throw new AiError("unreadable", "This file has too many weeks to read at once. Upload fewer weeks at a time.");
+    if (res.stop_reason === "max_tokens") throw new AiError("unreadable", "This file has too many weeks to read at once. Upload fewer weeks at a time.");
     const out = res.parsed_output;
     if (!out) throw new AiError("unreadable", "Claude's reply could not be read.");
     return {
@@ -175,8 +171,7 @@ async function summarizeWithClaude(weekLabel: string, updates: SummaryInput): Pr
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       output_config: { effort: "low" },
-      system:
-        SUMMARY_SYSTEM,
+      system: SUMMARY_SYSTEM,
       messages: [
         {
           role: "user",
@@ -239,7 +234,9 @@ async function extractWithOllama(input: ExtractInput): Promise<ExtractResult> {
           { role: "system", content: SYSTEM + "\n- Extract exactly one week: the first week in the input. Reply with JSON only." },
           {
             role: "user",
-            content: `Today is ${today()}. Extract this Weekly Status Update.` + (part ? `\n\n<document>\n${part.slice(0, 40_000)}\n</document>` : " It is in the attached image."),
+            content:
+              `Today is ${today()}. Extract this Weekly Status Update.` +
+              (part ? `\n\n<document>\n${part.slice(0, 40_000)}\n</document>` : " It is in the attached image."),
             images,
           },
         ],

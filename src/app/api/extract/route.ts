@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { demoMode } from "@/auth";
 import { apiError, apiUser, HttpError } from "@/lib/access";
 import { aiConfigured, AiError, aiProvider, extractWithAI, type ExtractInput } from "@/lib/ai";
 import { pdfToText } from "@/lib/pdf-text";
@@ -53,23 +54,30 @@ export async function POST(req: Request) {
         const text = await pdfToText(input.data).catch(() => {
           throw new HttpError(422, "That PDF couldn't be opened. Check the file, or paste the text.");
         });
-        if (text.replace(/\s/g, "").length < 40) throw new HttpError(422, "This PDF is a scan with no text in it. Scans and photos need the AI reader, which isn't set up yet. Upload the Word file instead.");
+        if (text.replace(/\s/g, "").length < 40)
+          throw new HttpError(
+            422,
+            "This PDF is a scan with no text in it. Scans and photos need the AI reader, which isn't set up yet. Upload the Word file instead.",
+          );
         input = { kind: "text", text };
       }
       if (!useAi && input.kind === "image")
         throw new HttpError(422, "Photos need the AI reader, which isn't set up on this server yet. Upload the Word file or PDF, or paste the text.");
 
-      const db = await getDb();
-      uploadId = randomUUID();
-      const storageKey = await saveFile(`uploads/${user.id}/${uploadId}-${file.name}`, buf, file.type || "application/octet-stream");
-      await db.insert(schema.uploads).values({
-        id: uploadId,
-        userId: user.id,
-        storageKey,
-        filename: file.name,
-        contentType: file.type || "application/octet-stream",
-        size: String(file.size),
-      });
+      // A public demo reads the file but keeps no copy of it.
+      if (!demoMode) {
+        const db = await getDb();
+        uploadId = randomUUID();
+        const storageKey = await saveFile(`uploads/${user.id}/${uploadId}-${file.name}`, buf, file.type || "application/octet-stream");
+        await db.insert(schema.uploads).values({
+          id: uploadId,
+          userId: user.id,
+          storageKey,
+          filename: file.name,
+          contentType: file.type || "application/octet-stream",
+          size: String(file.size),
+        });
+      }
     } else if (pasted) {
       input = { kind: "text", text: pasted.slice(0, 200_000) };
       source = "Pasted text";
@@ -77,13 +85,16 @@ export async function POST(req: Request) {
       throw new HttpError(400, "Choose a file or paste your update.");
     }
 
-    const result = useAi
-      ? await extractWithAI(input)
-      : readLocally((input as { kind: "text"; text: string }).text);
+    const result = useAi ? await extractWithAI(input) : readLocally((input as { kind: "text"; text: string }).text);
 
     const items = result.weeks.reduce((n, w) => n + w.accomplishments.length + w.plan.length, 0);
     if (!result.weeks.length || !items)
-      throw new HttpError(422, useAi ? "No weekly update was found in that file." : "The built-in reader found nothing in the team format. Check the file, or fill in the form by hand.");
+      throw new HttpError(
+        422,
+        useAi
+          ? "No weekly update was found in that file."
+          : "The built-in reader found nothing in the team format. Check the file, or fill in the form by hand.",
+      );
 
     await audit(user.id, "extract", `${source} → ${result.weeks.length} week(s) via ${aiProvider() ?? "builtin"}`);
     return Response.json({ result, uploadId, source, reader: aiProvider() ?? "builtin" });

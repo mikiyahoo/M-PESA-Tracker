@@ -1,19 +1,19 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { desc, eq, like, notLike } from "drizzle-orm";
-import { devLoginEnabled } from "@/auth";
+import { desc, eq, isNull, like, notInArray, notLike, sql } from "drizzle-orm";
+import { DEMO_DOMAIN as DOMAIN, demoMode, devLoginEnabled } from "@/auth";
 import { getDb, schema } from "@/db";
 import type { Challenge, Role, StatusKey, WeekContent } from "./report";
 import { addDays, lastWeek, parseDate, ymd } from "./weeks";
 
-/** Demo accounts live only on a developer's computer: never in production, never in a shared database. */
-export const demoEnabled = devLoginEnabled && !process.env.DATABASE_URL;
+/** Demo accounts live on a developer's computer, or on a site that was made a public demo on purpose (DEMO_MODE). Never next to real reports. */
+const localDemo = devLoginEnabled && !process.env.DATABASE_URL;
+export const demoEnabled = localDemo || demoMode;
 
-const DOMAIN = "@demo.example";
 export const DEMO_VIEWS = [
-  { email: "manager" + DOMAIN, name: "Manager", text: "The whole team's week, who is missing, and what needs help.", icon: "people" },
-  { email: "employee" + DOMAIN, name: "Employee", text: "Your own reports, status changes and the submit form.", icon: "upload" },
-  { email: "admin" + DOMAIN, name: "Admin", text: "Every department, plus people, roles and setup.", icon: "flag" },
+  { email: "manager" + DOMAIN, role: "manager", name: "Manager", text: "The whole team's week, who is missing, and what needs help.", icon: "people" },
+  { email: "employee" + DOMAIN, role: "employee", name: "Employee", text: "Your own reports, status changes and the submit form.", icon: "upload" },
+  { email: "admin" + DOMAIN, role: "admin", name: "Admin", text: "Every department, plus people, roles and setup.", icon: "flag" },
 ] as const;
 
 type Stage = StatusKey | null;
@@ -187,24 +187,65 @@ export async function removeDemo() {
   await db.delete(schema.users).where(isDemo); // their reports go with them
 }
 
+type Tx = Parameters<Parameters<Awaited<ReturnType<typeof getDb>>["transaction"]>[0]>[0];
+
+async function demoDepartments(tx: Tx) {
+  const ids: Record<string, string> = {};
+  for (const name of [DESIGN, MERCHANT]) {
+    await tx.insert(schema.departments).values({ id: randomUUID(), name }).onConflictDoNothing();
+    const [d] = await tx.select().from(schema.departments).where(eq(schema.departments.name, name));
+    ids[name] = d.id;
+  }
+  return ids;
+}
+
+/** A visitor may have changed roles as the demo admin; each demo button must still open the view it names. */
+async function repairViews(tx: Tx) {
+  for (const v of DEMO_VIEWS) await tx.update(schema.users).set({ role: v.role }).where(eq(schema.users.email, v.email));
+  const [homeless] = await tx
+    .select({ id: schema.users.id })
+    .from(schema.users)
+    .where(sql`${isDemo} and ${isNull(schema.users.departmentId)} and ${schema.users.role} <> 'admin'`)
+    .limit(1);
+  if (!homeless) return;
+  const depts = await demoDepartments(tx);
+  for (const p of PEOPLE)
+    await tx
+      .update(schema.users)
+      .set({ departmentId: depts[p.dept] })
+      .where(sql`${schema.users.email} = ${p.email} and ${isNull(schema.users.departmentId)}`);
+}
+
+/** Demo admin button on a public demo: throws away what visitors changed and starts again with fresh weeks. */
+export async function resetDemo() {
+  if (!demoMode) return;
+  const db = await getDb();
+  await removeDemo();
+  const used = db
+    .select({ id: schema.users.departmentId })
+    .from(schema.users)
+    .where(sql`${schema.users.departmentId} is not null`);
+  await db.delete(schema.departments).where(notInArray(schema.departments.id, used));
+  await ensureDemo();
+}
+
 /** Creates the demo team once: five weeks of reports ending last week. */
 export async function ensureDemo() {
   if (!demoEnabled) return;
   const db = await getDb();
-  if ((await db.select({ id: schema.users.id }).from(schema.users).where(isDemo).limit(1)).length) return;
-
-  const deptId = async (name: string) => {
-    await db.insert(schema.departments).values({ id: randomUUID(), name }).onConflictDoNothing();
-    const [d] = await db.select().from(schema.departments).where(eq(schema.departments.name, name));
-    return d.id;
-  };
-  const depts: Record<string, string> = { [DESIGN]: await deptId(DESIGN), [MERCHANT]: await deptId(MERCHANT) };
   const newest = parseDate(lastWeek())!;
 
   await db.transaction(async (tx) => {
-    await tx.insert(schema.users).values({ id: randomUUID(), email: "admin" + DOMAIN, name: "Demo Admin", jobTitle: "PMO", role: "admin", remind: "no" });
+    // Two visitors arriving together must not create the team twice.
+    await tx.execute(sql`select pg_advisory_xact_lock(727002)`);
+    if ((await tx.select({ id: schema.users.id }).from(schema.users).where(isDemo).limit(1)).length) {
+      if (demoMode) await repairViews(tx);
+      return;
+    }
+    const depts = await demoDepartments(tx);
+    await tx.insert(schema.users).values({ id: "admin" + DOMAIN, email: "admin" + DOMAIN, name: "Demo Admin", jobTitle: "PMO", role: "admin", remind: "no" });
     for (const p of PEOPLE) {
-      const userId = randomUUID();
+      const userId = p.email; // fixed, so a reset keeps visitors signed in
       await tx
         .insert(schema.users)
         .values({ id: userId, email: p.email, name: p.name, jobTitle: p.job, departmentId: depts[p.dept], role: p.role, remind: "no" });
@@ -241,7 +282,7 @@ export async function ensureDemo() {
 
 /** What the sign-in page lists on a developer's computer. */
 export async function localAccounts() {
-  if (!demoEnabled) return { hasDemo: false, others: [] };
+  if (!localDemo) return { hasDemo: false, others: [] };
   const db = await getDb();
   const demo = await db.select({ id: schema.users.id }).from(schema.users).where(isDemo).limit(1);
   const others = await db

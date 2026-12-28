@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { signOut } from "@/auth";
+import { demoMode, signOut } from "@/auth";
 import type { CurrentUser } from "@/lib/access";
 
 const TABS = [
@@ -40,6 +40,11 @@ export default function Shell({ user, active, children }: { user: CurrentUser; a
           </div>
         </div>
       </header>
+      {demoMode && (
+        <p className="demobar">
+          <span className="wrap">Public demo. Anyone with the link can see and change what is saved here, so use made-up reports only.</span>
+        </p>
+      )}
       <main className="wrap">{children}</main>
     </>
   );

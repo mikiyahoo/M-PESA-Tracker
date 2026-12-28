@@ -1,10 +1,12 @@
 import { asc } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import Shell from "@/components/Shell";
 import Admin from "@/components/Admin";
 import { requireUser } from "@/lib/access";
 import { aiConfigured } from "@/lib/ai";
-import { entraConfigured } from "@/auth";
+import { demoMode, entraConfigured } from "@/auth";
+import { resetDemo } from "@/lib/demo";
 import { getDb, schema } from "@/db";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +43,24 @@ export default async function AdminPage() {
           lastSeen: u.lastSeenAt ? new Date(u.lastSeenAt).toISOString() : null,
         }))}
       />
+      {demoMode && (
+        <section className="block">
+          <details className="alt">
+            <summary>Reset the demo</summary>
+            <p className="mut">Deletes everything visitors saved or changed, and loads the sample team again with the latest five weeks.</p>
+            <form
+              action={async () => {
+                "use server";
+                if ((await requireUser()).role !== "admin") return;
+                await resetDemo();
+                revalidatePath("/", "layout");
+              }}
+            >
+              <button type="submit">Delete changes and reset</button>
+            </form>
+          </details>
+        </section>
+      )}
     </Shell>
   );
 }

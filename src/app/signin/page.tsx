@@ -1,14 +1,14 @@
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { AuthError } from "next-auth";
-import { devLoginEnabled, entraConfigured, signIn } from "@/auth";
+import { demoMode, devLoginEnabled, entraConfigured, signIn } from "@/auth";
 import { Icon, type IconName } from "@/components/ui";
 import { getCurrentUser } from "@/lib/access";
 import { DEMO_VIEWS, demoEnabled, ensureDemo, localAccounts, removeDemo } from "@/lib/demo";
 
 const ERRORS: Record<string, string> = {
   domain: "Sign in with your company account.",
-  CredentialsSignin: "Enter a valid email address.",
+  CredentialsSignin: demoMode ? "The demo is closed: this database holds real accounts. Use a separate one for the demo." : "Enter a valid email address.",
   AccessDenied: "Your account isn't allowed to use this app.",
 };
 
@@ -23,12 +23,14 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
   const { error } = await searchParams;
   const { hasDemo, others } = await localAccounts();
 
+  const noDatabase = demoMode && !devLoginEnabled && !process.env.DATABASE_URL;
+
   async function signInAs(fd: FormData) {
     "use server";
     const email = String(fd.get("email") || "");
     if (DEMO_VIEWS.some((v) => v.email === email)) await ensureDemo();
     try {
-      await signIn("dev", { email, name: String(fd.get("name") || ""), redirectTo: "/" });
+      await signIn(demoMode ? "demo" : "dev", { email, name: String(fd.get("name") || ""), redirectTo: "/" });
     } catch (e) {
       if (e instanceof AuthError) redirect("/signin?error=" + e.type);
       throw e;
@@ -62,7 +64,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
         <div className="sheet">
           <div>
             <h2>Weekly report tracker</h2>
-            <p className="mut">Sign in to continue.</p>
+            <p className="mut">{demoMode ? "Pick a view to look around." : "Sign in to continue."}</p>
           </div>
           {error && <p className="err">{ERRORS[error] || "Sign-in failed. Try again."}</p>}
 
@@ -79,13 +81,19 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
             </form>
           )}
 
-          {!entraConfigured && !devLoginEnabled && (
+          {!entraConfigured && !devLoginEnabled && !demoMode && (
             <div className="banner warn" style={{ margin: 0 }}>
               Company sign-in isn&apos;t set up yet. An administrator needs to add the Microsoft Entra ID settings (see the README).
             </div>
           )}
 
-          {demoEnabled && (
+          {noDatabase && (
+            <div className="banner warn" style={{ margin: 0 }}>
+              The demo needs a database to save to. In Vercel, open the project&apos;s Storage tab, add a Postgres database, then redeploy.
+            </div>
+          )}
+
+          {demoEnabled && !noDatabase && (
             <div className="demo">
               <h3>Try a demo account</h3>
               <form action={signInAs}>
@@ -147,6 +155,9 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
                 </form>
               )}
             </details>
+          )}
+          {demoMode && (
+            <p className="note">Public demo with a made-up team. Anyone with the link can see and change what is saved, so don&apos;t add real reports.</p>
           )}
           {devLoginEnabled && <p className="note">These accounts work on this computer only and need no password.</p>}
         </div>

@@ -28,11 +28,19 @@ copy .env.example .env.local
 npm run dev
 ```
 
-In `.env.local`, set `AUTH_SECRET` to a long random string, set `ADMIN_EMAILS` to your email, and keep `AUTH_DEV_LOGIN=true`. Then open http://localhost:3000 and sign in with any email; the admin email gets the Admin tab. Add departments there first. The sign-in page also offers three demo accounts (Manager, Employee, Admin) with a sample team; "Use another account" lists the other local accounts and can remove the demo team. Demo accounts never appear in production or when `DATABASE_URL` is set. Add `ANTHROPIC_API_KEY` to read PDFs and photos and to write team summaries.
+In `.env.local`, set `AUTH_SECRET` to a long random string, set `ADMIN_EMAILS` to your email, and keep `AUTH_DEV_LOGIN=true`. Then open http://localhost:3000 and sign in with any email; the admin email gets the Admin tab. Add departments there first. The sign-in page also offers three demo accounts (Manager, Employee, Admin) with a sample team; "Use another account" lists the other local accounts and can remove the demo team. In production the demo accounts appear only when `DEMO_MODE=true` (see below). Add `ANTHROPIC_API_KEY` to read PDFs and photos and to write team summaries.
 
 `npm run fixture` writes `tests/fixtures/sample-weekly-update.docx`, a two-week update in the team format, for trying uploads.
 
-## Deploy (Vercel)
+## Put a public demo online (Vercel)
+
+1. In Vercel, import this repository and add the environment variable `DEMO_MODE` = `true`.
+2. In the project's **Storage** tab, create a **Postgres (Neon)** database and connect it to the project. It sets `DATABASE_URL`; the tables and sample team are created on first use.
+3. Redeploy so the app picks up the database.
+
+Anyone with the link can open the Manager, Employee and Admin views, and what they save stays in the database. Uploaded files are read but not kept, and AI is off. The demo admin can reset the data on `/admin`. Use sample reports only. Demo mode switches itself off once company sign-in is configured; use a separate, empty database for real reports.
+
+## Deploy for real use (Vercel)
 
 1. Push this folder to GitHub and import it in Vercel.
 2. Add storage in the Vercel project: **Postgres** (Neon) sets `DATABASE_URL`, and a **private Blob store** sets `BLOB_READ_WRITE_TOKEN`. Tables are created automatically on first request.

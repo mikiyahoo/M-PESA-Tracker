@@ -14,7 +14,11 @@ async function connect(): Promise<DB> {
     const { default: postgres } = await import("postgres");
     const { drizzle } = await import("drizzle-orm/postgres-js");
     const client = postgres(url, { max: 5, prepare: false });
-    await client.unsafe(schema.INIT_SQL);
+    // One server at a time: two starting together would both try to create the tables.
+    await client.begin(async (tx) => {
+      await tx`select pg_advisory_xact_lock(727001)`;
+      await tx.unsafe(schema.INIT_SQL);
+    });
     return drizzle(client, { schema }) as unknown as DB;
   }
   if (process.env.NODE_ENV === "production" && !process.env.ALLOW_EMBEDDED_DB) {

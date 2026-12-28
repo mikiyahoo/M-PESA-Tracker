@@ -4,6 +4,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Weekly report tracker",
   description: "Weekly status updates turned into one live team dashboard.",
+  robots: { index: false, follow: false }, // an internal tool: keep it out of search results
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
