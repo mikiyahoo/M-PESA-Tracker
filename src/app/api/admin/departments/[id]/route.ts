@@ -1,6 +1,7 @@
 import { and, eq, ne, sql } from "drizzle-orm";
 import { apiError, apiUser, HttpError } from "@/lib/access";
 import { audit } from "@/lib/users";
+import { keepDemoTeam } from "@/lib/demo-changes";
 import { getDb, schema } from "@/db";
 import { DeptBody } from "@/lib/schemas";
 
@@ -10,6 +11,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   try {
     const user = await apiUser();
     if (user.role !== "admin") throw new HttpError(403, "Only admins can manage departments.");
+    keepDemoTeam();
     const { id } = await ctx.params;
     const b = DeptBody.safeParse(await req.json());
     if (!b.success) throw new HttpError(400, "Give the department a name.");
@@ -38,6 +40,7 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
   try {
     const user = await apiUser();
     if (user.role !== "admin") throw new HttpError(403, "Only admins can manage departments.");
+    keepDemoTeam();
     const { id } = await ctx.params;
     const db = await getDb();
     const members = await db.select({ id: schema.users.id }).from(schema.users).where(eq(schema.users.departmentId, id));

@@ -7,7 +7,8 @@ import { requireUser } from "@/lib/access";
 import { aiConfigured } from "@/lib/ai";
 import { demoMode, entraConfigured } from "@/auth";
 import { resetDemo } from "@/lib/demo";
-import { getDb, schema } from "@/db";
+import { clearDemoChanges } from "@/lib/demo-changes";
+import { getDb, schema, temporaryDb } from "@/db";
 
 export const dynamic = "force-dynamic";
 
@@ -47,12 +48,16 @@ export default async function AdminPage() {
         <section className="block">
           <details className="alt">
             <summary>Reset the demo</summary>
-            <p className="mut">Deletes everything visitors saved or changed, and loads the sample team again with the latest five weeks.</p>
+            <p className="mut">
+              {temporaryDb
+                ? "Deletes the changes you made in this browser and shows the sample team again."
+                : "Deletes everything visitors saved or changed, and loads the sample team again with the latest five weeks."}
+            </p>
             <form
               action={async () => {
                 "use server";
                 if ((await requireUser()).role !== "admin") return;
-                await resetDemo();
+                await (temporaryDb ? clearDemoChanges() : resetDemo());
                 revalidatePath("/", "layout");
               }}
             >

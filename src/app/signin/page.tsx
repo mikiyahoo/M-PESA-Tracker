@@ -152,7 +152,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
           {demoMode && (
             <p className="note">
               {temporaryDb
-                ? "Public demo with a made-up team. You can try every change, but changes are temporary and will disappear. Don't add real reports."
+                ? "Public demo with a made-up team. Your changes stay in this browser for a day, and other visitors don't see them. Don't add real reports."
                 : "Public demo with a made-up team. Anyone with the link can see and change what is saved, so don't add real reports."}
             </p>
           )}

@@ -35,8 +35,8 @@ In `.env.local`, set `AUTH_SECRET` to a long random string, set `ADMIN_EMAILS` t
 ## Put a public demo online (Vercel)
 
 1. In Vercel, import this repository and add the environment variable `DEMO_MODE` = `true`.
-2. That is enough to try it: without a database the sample team lives in the server's memory. Changes work but are temporary, and visitors may not see each other's.
-3. To keep changes, open the project's **Storage** tab, create a **Postgres (Neon)** database and connect it to the project. It sets `DATABASE_URL`; the tables and sample team are created on first use. Then redeploy.
+2. That is enough to try it: without a database the sample team lives in the server's memory. A visitor's report changes stay in their own browser for a day; people and departments can't be changed.
+3. To keep and share changes, open the project's **Storage** tab, create a **Postgres (Neon)** database and connect it to the project. It sets `DATABASE_URL`; the tables and sample team are created on first use. Then redeploy.
 
 Anyone with the link can open the Manager, Employee and Admin views, and what they save stays in the database if there is one. Uploaded files are read but not kept, and AI is off. The demo admin can reset the data on `/admin`. Use sample reports only. Demo mode switches itself off once company sign-in is configured; use a separate, empty database for real reports.
 

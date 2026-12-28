@@ -3,6 +3,8 @@ import { and, eq, gte, inArray } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { getDb, schema } from "@/db";
+import { withDemoChanges } from "./demo-changes";
+import { HttpError } from "./http-error";
 import { normalizeWeek, type PersonDTO, type ReportDTO, type Role, type TeamData } from "./report";
 import { addDays, monday, ymd } from "./weeks";
 
@@ -48,14 +50,7 @@ export async function requireUser(): Promise<CurrentUser> {
   return u;
 }
 
-export class HttpError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
+export { HttpError };
 
 /** For API routes. */
 export async function apiUser(): Promise<CurrentUser> {
@@ -113,9 +108,8 @@ export async function loadTeamData(viewer: CurrentUser, weeks = 26): Promise<Tea
         .from(schema.reports)
         .where(and(inArray(schema.reports.userId, ids), gte(schema.reports.week, since)))
     : [];
-  const reports: ReportDTO[] = rows.map(toDTO);
-  const visibleDepts =
-    viewer.role === "admin" ? depts : depts.filter((d) => people.some((p) => p.departmentId === d.id));
+  const reports: ReportDTO[] = (await withDemoChanges(rows, ids, since)).map(toDTO);
+  const visibleDepts = viewer.role === "admin" ? depts : depts.filter((d) => people.some((p) => p.departmentId === d.id));
   return { people, reports, departments: visibleDepts.sort((a, b) => a.name.localeCompare(b.name)) };
 }
 

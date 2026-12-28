@@ -6,7 +6,7 @@ export type DB = PgDatabase<PgQueryResultHKT, typeof schema>;
 
 /**
  * An online demo without a database: the sample team lives in the server's memory.
- * Changes work, but are lost when the server restarts, and each server copy has its own.
+ * Server copies share nothing, so what a visitor changes is kept in their browser (lib/demo-changes.ts).
  */
 export const temporaryDb =
   process.env.NODE_ENV === "production" &&

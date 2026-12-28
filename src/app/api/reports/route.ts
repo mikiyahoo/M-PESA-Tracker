@@ -4,7 +4,8 @@ import { apiError, apiUser, HttpError, loadTeamData } from "@/lib/access";
 import { cleanWeek, SaveRequestSchema } from "@/lib/report";
 import { audit } from "@/lib/users";
 import { weekOf } from "@/lib/weeks";
-import { getDb, schema } from "@/db";
+import { saveDemoChanges } from "@/lib/demo-changes";
+import { getDb, schema, temporaryDb } from "@/db";
 
 export const runtime = "nodejs";
 
@@ -26,7 +27,14 @@ export async function POST(req: Request) {
     if (!parsed.success) {
       // Say which field, in plain words, not the validator's message
       const path = parsed.error.issues[0]?.path.filter((p) => typeof p === "string") ?? [];
-      const field = path.at(-1) === "week" ? "a week date" : path.length ? `"${String(path.at(-1)).replace(/([A-Z])/g, " $1").toLowerCase()}"` : "the form";
+      const field =
+        path.at(-1) === "week"
+          ? "a week date"
+          : path.length
+            ? `"${String(path.at(-1))
+                .replace(/([A-Z])/g, " $1")
+                .toLowerCase()}"`
+            : "the form";
       throw new HttpError(400, `Some details are missing or invalid: check ${field}.`);
     }
     const { profile, weeks, uploadId } = parsed.data;
@@ -49,6 +57,14 @@ export async function POST(req: Request) {
         .from(schema.uploads)
         .where(and(eq(schema.uploads.id, uploadId), eq(schema.uploads.userId, user.id)));
       upload = u?.id ?? null;
+    }
+
+    if (temporaryDb) {
+      const same = profile.name.trim() === user.name && profile.jobTitle.trim() === user.jobTitle && dept.id === user.departmentId;
+      if (!same || profile.section.trim() !== user.section)
+        throw new HttpError(400, "This demo has no database, so your name, job title and department can't be changed. Put them back, then save.");
+      await saveDemoChanges(weeks.map((w, i) => ({ userId: user.id, week: keys[i]!, source: w.source, submittedAt: new Date(), content: w })));
+      return Response.json({ saved: keys });
     }
 
     await db

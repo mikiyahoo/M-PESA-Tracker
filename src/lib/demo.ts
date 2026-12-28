@@ -194,6 +194,7 @@ export async function removeDemo() {
 type Tx = Parameters<Parameters<Awaited<ReturnType<typeof getDb>>["transaction"]>[0]>[0];
 
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+export const demoReportId = (userId: string, week: string) => `demo-${slug(userId.split("@")[0])}-${week}`;
 
 async function demoDepartments(tx: Tx) {
   const ids: Record<string, string> = {};
@@ -289,16 +290,14 @@ export async function seedDemo(db: DB) {
           })),
           personal: "",
         };
-        await tx
-          .insert(schema.reports)
-          .values({
-            id: `demo-${slug(p.email.split("@")[0])}-${ymd(monday)}`,
-            userId,
-            week: ymd(monday),
-            content,
-            source: "demo data",
-            submittedAt: addDays(monday, 7),
-          });
+        await tx.insert(schema.reports).values({
+          id: demoReportId(userId, ymd(monday)),
+          userId,
+          week: ymd(monday),
+          content,
+          source: "demo data",
+          submittedAt: addDays(monday, 7),
+        });
       }
     }
   });

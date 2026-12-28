@@ -3,6 +3,7 @@ import { z } from "zod";
 import { apiError, apiUser, HttpError } from "@/lib/access";
 import { ROLES } from "@/lib/report";
 import { audit } from "@/lib/users";
+import { keepDemoTeam } from "@/lib/demo-changes";
 import { getDb, schema } from "@/db";
 
 export const runtime = "nodejs";
@@ -18,6 +19,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   try {
     const user = await apiUser();
     if (user.role !== "admin") throw new HttpError(403, "Only admins can change people's access.");
+    keepDemoTeam();
     const { id } = await ctx.params;
     const b = Body.safeParse(await req.json());
     if (!b.success) throw new HttpError(400, "Invalid change.");

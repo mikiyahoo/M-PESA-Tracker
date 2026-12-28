@@ -45,7 +45,7 @@ export default function Shell({ user, active, children }: { user: CurrentUser; a
         <p className="demobar">
           <span className="wrap">
             {temporaryDb
-              ? "Public demo with a made-up team. Changes are temporary and will disappear, so use made-up reports only."
+              ? "Public demo with a made-up team. Your changes stay in this browser for a day, so use made-up reports only."
               : "Public demo. Anyone with the link can see and change what is saved here, so use made-up reports only."}
           </span>
         </p>
