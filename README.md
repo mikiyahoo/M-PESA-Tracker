@@ -28,7 +28,7 @@ copy .env.example .env.local
 npm run dev
 ```
 
-In `.env.local`, set `AUTH_SECRET` to a long random string, set `ADMIN_EMAILS` to your email, and keep `AUTH_DEV_LOGIN=true`. Then open http://localhost:3000 and sign in with any email; the admin email gets the Admin tab. Add departments there first. Add `ANTHROPIC_API_KEY` to read PDFs and photos and to write team summaries.
+In `.env.local`, set `AUTH_SECRET` to a long random string, set `ADMIN_EMAILS` to your email, and keep `AUTH_DEV_LOGIN=true`. Then open http://localhost:3000 and sign in with any email; the admin email gets the Admin tab. Add departments there first. The sign-in page also offers three demo accounts (Manager, Employee, Admin) with a sample team; "Use another account" lists the other local accounts and can remove the demo team. Demo accounts never appear in production or when `DATABASE_URL` is set. Add `ANTHROPIC_API_KEY` to read PDFs and photos and to write team summaries.
 
 `npm run fixture` writes `tests/fixtures/sample-weekly-update.docx`, a two-week update in the team format, for trying uploads.
 

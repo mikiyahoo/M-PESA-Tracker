@@ -3,9 +3,9 @@ import { signOut } from "@/auth";
 import type { CurrentUser } from "@/lib/access";
 
 const TABS = [
-  { href: "/", label: "Team overview", key: "overview", managers: true },
+  { href: "/", label: "Team", key: "overview", managers: true },
   { href: "/reports", label: "Reports", key: "reports" },
-  { href: "/submit", label: "Submit report", key: "submit" },
+  { href: "/submit", label: "Submit", key: "submit" },
   { href: "/admin", label: "Admin", key: "admin", admins: true },
 ];
 
@@ -16,18 +16,19 @@ export default function Shell({ user, active, children }: { user: CurrentUser; a
       <header className="top">
         <div className="wrap">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/mpesa-logo.png" alt="M-PESA" />
-          <span className="app">Weekly report tracker</span>
+          <img src="/mpesa-logo.png" alt="M-PESA weekly report tracker" />
           <nav>
             {tabs.map((t) => (
-              <Link key={t.key} href={t.href} className={t.key === active ? "on" : ""}>
+              <Link key={t.key} href={t.href} aria-current={t.key === active ? "page" : undefined}>
                 {t.label}
               </Link>
             ))}
           </nav>
           <div className="who">
-            <span title={user.email}>{user.name || user.email}</span>
-            <span className="role">{user.role}</span>
+            <span title={user.email}>
+              {user.name || user.email}
+              <small>{user.role[0].toUpperCase() + user.role.slice(1)}</small>
+            </span>
             <form
               action={async () => {
                 "use server";

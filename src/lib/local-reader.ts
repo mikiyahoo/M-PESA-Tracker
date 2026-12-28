@@ -52,7 +52,7 @@ function findDate(s: string, year: number) {
   return ymd(new Date(m[3] ? +m[3] : year, MONTHS[m[1].toLowerCase()], +m[2]));
 }
 
-type RawItem = { project: string; lines: string[]; missed: boolean; status?: StatusKey };
+type RawItem = { project: string; lines: string[]; achievements: string[]; missed: boolean; status?: StatusKey };
 
 /** "Project [Completed]" (as this app exports it) → project name + status. */
 function splitStatusTag(t: string): { project: string; status?: StatusKey } {
@@ -61,16 +61,21 @@ function splitStatusTag(t: string): { project: string; status?: StatusKey } {
   return key ? { project: m![1], status: key } : { project: t };
 }
 
+/** Status the wording points to. `strict` skips words that often just describe a feature. */
+function statusOf(text: string, strict = false): StatusKey | null {
+  const low = text.toLowerCase();
+  if (/missed (the |its |our )?target\b|rollback|rolled back|pushed (from|to)|not started|failed|delayed|not concluded/.test(low)) return "missed";
+  if (/(went live|is live|live today|go live today|launched|rollout completed|rolled out|production rollout)/.test(low)) return "live";
+  if (!strict && /\b(uat|beta|testing)\b/.test(low)) return "testing";
+  if (/development (started|ongoing|progress)|in development|handed over/.test(low)) return "in_development";
+  if (strict) return null;
+  if (/complete|finali[sz]ed|\bdone\b|sign-?off/.test(low)) return "completed";
+  if (/\bdelivered\b/.test(low)) return "delivered";
+  return null;
+}
+
 function finishItem(a: RawItem, year: number) {
   const all = a.lines.join(" ");
-  const low = all.toLowerCase();
-  let st: StatusKey = "in_progress";
-  if (a.status) st = a.status;
-  else if (a.missed || /missed target|rollback|rolled back|pushed (from|to)|not started|failed|delayed|not concluded/.test(low)) st = "missed";
-  else if (/(went live|is live|live today|go live today|launched|rollout completed|rolled out|production rollout)/.test(low)) st = "live";
-  else if (/\b(uat|beta|testing)\b/.test(low)) st = "testing";
-  else if (/development (started|ongoing|progress)|in development|handed over/.test(low)) st = "in_development";
-  else if (/complete|finali[sz]ed|\bdone\b|delivered|sign-?off/.test(low)) st = "completed";
   const metrics: { label: string; value: string }[] = [];
   const env = /beta/i.test(all) ? "Beta" : "UAT";
   // "execution 95%" or "95% execution"
@@ -78,6 +83,15 @@ function finishItem(a: RawItem, year: number) {
   const ps = /pass(?: rate)?(?: is)?\s*:?\s*(\d+(?:\.\d+)?)\s*%/i.exec(all) || /(\d+(?:\.\d+)?)\s*%\s*pass/i.exec(all);
   if (ex) metrics.push({ label: env + " execution", value: ex[1] + "%" });
   if (ps) metrics.push({ label: env + " pass", value: ps[1] + "%" });
+  // A "Key achievement" line says where the item stands. The other lines then only count when they
+  // are unmistakable, so describing a feature ("shows missed targets, items done") sets no status.
+  const st: StatusKey =
+    a.status ??
+    (a.missed
+      ? "missed"
+      : a.achievements.length
+        ? statusOf(a.achievements.join(" ")) ?? statusOf(all, true) ?? (metrics.length ? "testing" : "in_progress")
+        : statusOf(all) ?? "in_progress");
   const pt = new RegExp("pushed from\\s+(" + MRE + ")[^.]*?to\\s+(" + MRE + ")", "i").exec(all);
   const tg = new RegExp("(?:target go-?live date|go-?live|live|planned to go live on)\\s*:?\\s*(?:on\\s+)?(" + MRE + ")", "i").exec(all);
   return {
@@ -132,7 +146,8 @@ export function parseLocal(text: string): LocalWeek {
   let cur: RawItem | null = null;
   const raw: RawItem[] = [];
   for (const l of lines) {
-    if (/weekly\s+updates?\s*:/i.test(l) || /weekly\s+status\s+update/i.test(l) || /^(job title|department)\s*:/i.test(l)) continue;
+    // Title lines only: a bullet may mention "weekly status updates" too
+    if (/^(#\s*)?weekly\s+(updates?\s*:|status\s+update\b)/i.test(l) || /^(job title|department)\s*:/i.test(l)) continue;
     const t0 = strip(l);
     if (/^last\s+week'?s?\s+update/i.test(t0)) {
       mode = "acc";
@@ -190,16 +205,17 @@ export function parseLocal(text: string): LocalWeek {
       const heading = !lab && (isOrdered || (!isBullet && t.length <= 90 && !/[.;%]$/.test(t) && !/%/.test(t)));
       if (heading) {
         const tag = splitStatusTag(t.replace(/:\s*$/, ""));
-        cur = { project: tag.project, status: tag.status, lines: [], missed: false };
+        cur = { project: tag.project, status: tag.status, lines: [], achievements: [], missed: false };
         raw.push(cur);
         continue;
       }
       if (!cur) {
-        cur = { project: "General", lines: [], missed: false };
+        cur = { project: "General", lines: [], achievements: [], missed: false };
         raw.push(cur);
       }
       cur.lines.push((missedLabel ? "Missed target: " : "") + t);
       if (missedLabel) cur.missed = true;
+      if (lab && /^key/i.test(lab[1])) cur.achievements.push(t);
       continue;
     }
     if (mode === "support" || mode === "risk") {

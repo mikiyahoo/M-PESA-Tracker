@@ -1,22 +1,19 @@
 "use client";
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  CHALLENGE_KIND,
-  STATUS,
-  normalizeWeek,
-  type DraftWeek,
-  type ExtractResult,
-  type ReportDTO,
-  type WeekContent,
-} from "@/lib/report";
+import { CHALLENGE_KIND, STATUS, normalizeWeek, type DraftWeek, type ExtractResult, type ReportDTO, type WeekContent } from "@/lib/report";
+import { Icon } from "./ui";
 import { lastWeek, monday, parseDate, weekLabel, weekOf, weekShort, ymd } from "@/lib/weeks";
 
 type Dept = { id: string; name: string; sections: string[] };
 type Profile = { name: string; jobTitle: string; departmentId: string; section: string };
 
 const blankWeek = (week = lastWeek()): DraftWeek => ({ week, source: "", weekNo: "", accomplishments: [], challenges: [], plan: [], personal: "" });
-const lines = (v: string) => v.split("\n").map((s) => s.trim()).filter(Boolean);
+const lines = (v: string) =>
+  v
+    .split("\n")
+    .map((s) => s.trim())
+    .filter(Boolean);
 
 export default function Submit({
   departments,
@@ -40,20 +37,19 @@ export default function Submit({
   const [cur, setCur] = useState(0);
   const [uploadId, setUploadId] = useState<string | null>(null);
   const [found, setFound] = useState<{ result: ExtractResult; source: string; pick: boolean[] } | null>(null);
-  const [step, setStep] = useState(editing ? 4 : 0);
   const [status, setStatus] = useState<{ text: string; err?: boolean }>({ text: "" });
   const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
   const [paste, setPaste] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
   const savedWeeks = new Set(mine.map((r) => r.week));
 
   async function read(body: FormData, label: string) {
-    setStep(1);
     setFound(null);
     setList(null);
+    setBusy(true);
     setStatus({ text: `Reading ${label}…${aiEnabled ? " This can take up to a minute." : ""}` });
-    setStep(3);
     try {
       const res = await fetch("/api/extract", { method: "POST", body });
       const j = await res.json();
@@ -80,12 +76,12 @@ export default function Submit({
       });
       if (result.weeks.length > 1) {
         setFound({ result, source: j.source, pick: result.weeks.map((_, i) => i === 0) });
-        setStep(2);
         setStatus({ text: `This file has ${result.weeks.length} weeks. Choose which to save.` });
       } else applyWeeks(result, j.source, [0]);
     } catch (e) {
-      setStep(0);
       setStatus({ text: (e as Error).message, err: true });
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -98,7 +94,6 @@ export default function Submit({
     setList(ws);
     setCur(0);
     setFound(null);
-    setStep(4);
     const n = ws.reduce((s, w) => s + w.accomplishments.length, 0);
     setStatus({
       text: `Read ${ws.length} week${ws.length === 1 ? "" : "s"} with ${n} update item${n === 1 ? "" : "s"}. Check your details and each week below, then save.`,
@@ -138,7 +133,6 @@ export default function Submit({
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
-      setStep(5);
       router.push(`/reports?week=${list[0].week}`);
       router.refresh();
     } catch (e) {
@@ -151,83 +145,83 @@ export default function Submit({
     <>
       <div className="head">
         <div>
-          <h1>{editing ? "Edit your weekly update" : "Submit your weekly status update"}</h1>
-          <p className="sub">
-            Upload your Weekly Status Update. The app reads each week in it and fills in the form under your job title and department for you to check.
+          <h1>{editing ? `Edit ${weekLabel(editing.week)}` : "Submit your weekly update"}</h1>
+          <p className="lead">
+            {editing
+              ? "Change what you need, then save. Your manager sees the new version straight away."
+              : list
+                ? "Check each part against your report, then save."
+                : savedWeeks.has(lastWeek())
+                  ? `Your update for ${weekLabel(lastWeek())} is in. Uploading the same week again replaces it.`
+                  : `Your update for ${weekLabel(lastWeek())} isn't in yet. Upload your Weekly Status Update and the form fills itself.`}
           </p>
         </div>
       </div>
-      {!aiEnabled && (
-        <p className="banner">
-          No AI reader is set up on this server yet, so the built-in reader is used. It handles Word and PDF files in the team Weekly Status Update format.
-          Photos and scans need the AI reader.
-        </p>
-      )}
       <label
-        className={"drop" + (over ? " over" : "")}
+        className={"drop" + (list || found ? " small" : "") + (over ? " over" : "") + (busy ? " busy" : "")}
         onDragEnter={(e) => (e.preventDefault(), setOver(true))}
         onDragOver={(e) => (e.preventDefault(), setOver(true))}
         onDragLeave={(e) => (e.preventDefault(), setOver(false))}
-        onDrop={(e) => (e.preventDefault(), setOver(false), onFile(e.dataTransfer.files[0]))}
+        onDrop={(e) => (e.preventDefault(), setOver(false), !busy && onFile(e.dataTransfer.files[0]))}
       >
-        <b>Drop your weekly update here, or click to choose</b>
-        <br />
-        <span className="mut">{aiEnabled ? `Word (.docx), PDF, text, or a photo of a printed page. Read by ${aiName}.` : "Word (.docx) or PDF in the team format, or text"}</span>
+        {!list && !found && (
+          <span className="disc">
+            <Icon name="upload" />
+          </span>
+        )}
+        <b>{busy ? "Reading your update…" : list || found ? "Use a different file" : "Drop your weekly update here, or click to choose"}</b>
+        <span className="note">
+          {aiEnabled
+            ? "Word, PDF, text, or a photo of a printed page"
+            : "Word or PDF in the team format, or text. Photos and scans need an AI reader, which isn't set up yet."}
+        </span>
         <input
           ref={fileRef}
           type="file"
-          hidden
+          disabled={busy}
           accept={aiEnabled ? ".pdf,.docx,.txt,.md,image/jpeg,image/png,image/webp,image/gif" : ".pdf,.docx,.txt,.md"}
           onChange={(e) => (onFile(e.target.files?.[0]), (e.target.value = ""))}
         />
       </label>
-      <details style={{ marginTop: 12 }}>
-        <summary className="mut" style={{ cursor: "pointer" }}>
-          Or paste the text, or dictated notes
-        </summary>
-        <textarea
-          rows={7}
-          value={paste}
-          onChange={(e) => setPaste(e.target.value)}
-          placeholder="Weekly Updates: Week 6/Dec 14 (Dec 7 – Dec 13, 2026)…"
-          style={{ marginTop: 10 }}
-        />
-        <div className="row" style={{ marginTop: 8 }}>
-          <button
-            className="pri"
-            onClick={() => {
-              if (!paste.trim()) return;
-              const fd = new FormData();
-              fd.set("text", paste);
-              read(fd, "your text");
-            }}
-          >
-            Read this text
-          </button>
-          {!list && (
-            <button className="ghost" onClick={() => (setList([blankWeek()]), setCur(0), setStep(4), setStatus({ text: "" }))}>
+      {!list && !found && !busy && (
+        <div className="alt">
+          <details>
+            <summary>Paste the text or your notes instead</summary>
+            <textarea
+              rows={8}
+              aria-label="Your update"
+              value={paste}
+              onChange={(e) => setPaste(e.target.value)}
+              placeholder="Weekly Updates: Week 6/Dec 14 (Dec 7 – Dec 13, 2026)…"
+            />
+            <button
+              className="pri"
+              style={{ marginTop: 10 }}
+              disabled={!paste.trim()}
+              onClick={() => {
+                const fd = new FormData();
+                fd.set("text", paste);
+                read(fd, "your text");
+              }}
+            >
+              Read this text
+            </button>
+          </details>
+          <div>
+            <button className="text" style={{ marginLeft: -8 }} onClick={() => (setList([blankWeek()]), setCur(0), setStatus({ text: "" }))}>
               Fill in the form by hand
             </button>
-          )}
+          </div>
         </div>
-      </details>
-      <div className="steps">
-        {["Upload", "Pick weeks", "Reading", "Check and edit", "Save"].map((s, i) => (
-          <span key={s} className={i + 1 <= step ? "on" : ""}>
-            {i + 1} {s}
-          </span>
-        ))}
-      </div>
-      <p className={status.err ? "err" : "note"} aria-live="polite">
+      )}
+      <p className={"status " + (status.err ? "err" : "note")} aria-live="polite">
         {status.text}
       </p>
 
       {found && (
-        <div className="panel tint" style={{ marginTop: 14 }}>
-          <h2 style={{ marginBottom: 4 }}>Weeks found in {found.source}</h2>
-          <p className="note" style={{ margin: 0 }}>
-            The newest week is ticked. Tick more to import your history too.
-          </p>
+        <div className="block">
+          <h2>Weeks found in {found.source}</h2>
+          <p className="note">The newest week is ticked. Tick more to import your history too.</p>
           <div className="weeks">
             {found.result.weeks.map((w, i) => {
               const key = w.periodStart ? weekOf(w.periodStart) : null;
@@ -239,14 +233,15 @@ export default function Submit({
                     onChange={(e) => setFound({ ...found, pick: found.pick.map((v, j) => (j === i ? e.target.checked : v)) })}
                   />
                   {w.title || (key ? weekLabel(key) : `Week ${i + 1}`)}
-                  {key && savedWeeks.has(key) && <span className="note"> · replaces your saved week</span>}
+                  {key && savedWeeks.has(key) && <span className="note">Replaces your saved week</span>}
                 </label>
               );
             })}
           </div>
-          <div className="row" style={{ marginTop: 12 }}>
+          <div className="row">
             <button
               className="pri"
+              disabled={!found.pick.some(Boolean)}
               onClick={() => {
                 const idx = found.pick.flatMap((v, i) => (v ? [i] : []));
                 if (idx.length) applyWeeks(found.result, found.source, idx);
@@ -254,7 +249,7 @@ export default function Submit({
             >
               Use selected weeks
             </button>
-            <button className="ghost" onClick={() => setFound({ ...found, pick: found.pick.map(() => true) })}>
+            <button className="text" onClick={() => setFound({ ...found, pick: found.pick.map(() => true) })}>
               Tick all
             </button>
           </div>
@@ -263,16 +258,26 @@ export default function Submit({
 
       {list && W && (
         <div className="form">
-          <div className="panel tint">
+          <section className="block">
             <h2>Your details</h2>
             <div className="fgrid">
               <label className="f">
                 Name
-                <input type="text" value={profile.name} onChange={(e) => setProfile({ ...profile, name: e.target.value })} placeholder="Shown on your updates" />
+                <input
+                  type="text"
+                  value={profile.name}
+                  onChange={(e) => setProfile({ ...profile, name: e.target.value })}
+                  placeholder="Shown on your updates"
+                />
               </label>
               <label className="f">
                 Job title
-                <input type="text" value={profile.jobTitle} onChange={(e) => setProfile({ ...profile, jobTitle: e.target.value })} placeholder="e.g. Product Manager" />
+                <input
+                  type="text"
+                  value={profile.jobTitle}
+                  onChange={(e) => setProfile({ ...profile, jobTitle: e.target.value })}
+                  placeholder="e.g. Product Manager"
+                />
               </label>
               <label className="f">
                 Department
@@ -297,24 +302,25 @@ export default function Submit({
                 </label>
               )}
             </div>
-            <p className="note" style={{ margin: "8px 0 0" }}>
+            <p className="note">
               {departments.length
                 ? "Your manager's dashboard groups and filters updates by department and section. Ask the PMO if your department is missing."
                 : "No departments have been set up yet. Ask the PMO (an admin) to add them on the Admin page."}
             </p>
-          </div>
+          </section>
 
           {list.length > 1 && (
             <div className="wtabs" role="tablist">
               {list.map((w, i) => (
-                <button key={i} className={i === cur ? "on" : ""} onClick={() => setCur(i)}>
-                  {(w.weekNo ? w.weekNo + " · " : "") + weekShort(w.week)}
+                <button key={i} role="tab" aria-selected={i === cur} onClick={() => setCur(i)}>
+                  {(w.weekNo ? w.weekNo + ", " : "") + weekShort(w.week)}
                 </button>
               ))}
             </div>
           )}
 
-          <div className="panel">
+          <section className="block">
+            <h2>Week</h2>
             <div className="fgrid">
               <label className="f">
                 Week reported on (any day in it)
@@ -332,90 +338,138 @@ export default function Submit({
                 <input type="text" value={W.weekNo} onChange={(e) => update((w) => void (w.weekNo = e.target.value))} placeholder="e.g. Week 6" />
               </label>
             </div>
-            <p className="note" style={{ margin: "8px 0 0" }}>
+            <p className="note">
               Saved as the week of <b>{weekLabel(W.week)}</b>.{" "}
               {savedWeeks.has(W.week) ? "You already saved this week; saving again replaces it." : "Saving the same week again replaces it."}
             </p>
-          </div>
+          </section>
 
-          <Section title="1. Last week update" add="Add project" onAdd={() => update((w) => void w.accomplishments.push({ project: "", summary: "", items: [], status: "in_progress", metrics: [], targetDate: "", previousTarget: "" }))}>
+          <Section
+            title="1. Last week update"
+            add="Add project"
+            onAdd={() =>
+              update(
+                (w) =>
+                  void w.accomplishments.push({ project: "", summary: "", items: [], status: "in_progress", metrics: [], targetDate: "", previousTarget: "" }),
+              )
+            }
+          >
             {W.accomplishments.map((a, i) => (
               <div className="item" key={`${cur}-${i}-${W.accomplishments.length}-${W.plan.length}-${W.challenges.length}`}>
-                <div className="two">
-                  <input type="text" aria-label="Project" placeholder="Project/Product" value={a.project} onChange={(e) => update((w) => void (w.accomplishments[i].project = e.target.value))} />
-                  <select aria-label="Status" value={a.status} onChange={(e) => update((w) => void (w.accomplishments[i].status = e.target.value as typeof a.status))}>
-                    {Object.entries(STATUS).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v[0]}
-                      </option>
-                    ))}
-                  </select>
-                  <input type="date" aria-label="Target or go-live date" title="Target or go-live date" value={a.targetDate} onChange={(e) => update((w) => void (w.accomplishments[i].targetDate = e.target.value))} />
+                <div className="cols">
+                  <label className="f">
+                    Project or product
+                    <input type="text" value={a.project} onChange={(e) => update((w) => void (w.accomplishments[i].project = e.target.value))} />
+                  </label>
+                  <label className="f">
+                    Status
+                    <select value={a.status} onChange={(e) => update((w) => void (w.accomplishments[i].status = e.target.value as typeof a.status))}>
+                      {Object.entries(STATUS).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v[0]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="f">
+                    Target date
+                    <input type="date" value={a.targetDate} onChange={(e) => update((w) => void (w.accomplishments[i].targetDate = e.target.value))} />
+                  </label>
                 </div>
-                <textarea rows={2} aria-label="Summary" placeholder="What happened" value={a.summary} onChange={(e) => update((w) => void (w.accomplishments[i].summary = e.target.value))} />
-                <ListArea label="Sub-points" placeholder="Sub-points, one per line (optional)" value={a.items} onChange={(v) => update((w) => void (w.accomplishments[i].items = v))} />
-                <MetricsInput value={a.metrics} onChange={(v) => update((w) => void (w.accomplishments[i].metrics = v))} />
-                <div>
-                  <button className="del" onClick={() => update((w) => void w.accomplishments.splice(i, 1))}>
-                    Remove
+                <label className="f">
+                  What happened
+                  <textarea rows={2} value={a.summary} onChange={(e) => update((w) => void (w.accomplishments[i].summary = e.target.value))} />
+                </label>
+                <ListArea label="More points, one per line (optional)" value={a.items} onChange={(v) => update((w) => void (w.accomplishments[i].items = v))} />
+                <div className="foot">
+                  <MetricsInput value={a.metrics} onChange={(v) => update((w) => void (w.accomplishments[i].metrics = v))} />
+                  <button className="text del" onClick={() => update((w) => void w.accomplishments.splice(i, 1))}>
+                    Remove project
                   </button>
                 </div>
               </div>
             ))}
           </Section>
 
-          <Section title="2. This week's priorities" add="Add row" onAdd={() => update((w) => void w.plan.push({ project: "", items: [], due: "" }))}>
+          <Section title="2. This week's priorities" add="Add priority" onAdd={() => update((w) => void w.plan.push({ project: "", items: [], due: "" }))}>
             {W.plan.map((p, i) => (
               <div className="item" key={`${cur}-${i}-${W.accomplishments.length}-${W.plan.length}-${W.challenges.length}`}>
-                <div className="two" style={{ gridTemplateColumns: "minmax(0,1fr) 10em" }}>
-                  <input type="text" aria-label="Project" placeholder="Project/Product" value={p.project} onChange={(e) => update((w) => void (w.plan[i].project = e.target.value))} />
-                  <input type="date" aria-label="Due date" title="Due date" value={p.due} onChange={(e) => update((w) => void (w.plan[i].due = e.target.value))} />
+                <div className="cols two">
+                  <label className="f">
+                    Project or product
+                    <input type="text" value={p.project} onChange={(e) => update((w) => void (w.plan[i].project = e.target.value))} />
+                  </label>
+                  <label className="f">
+                    Due date (optional)
+                    <input type="date" value={p.due} onChange={(e) => update((w) => void (w.plan[i].due = e.target.value))} />
+                  </label>
                 </div>
-                <ListArea label="Deliverables" placeholder="Expected outcomes or key deliverables, one per line" value={p.items} onChange={(v) => update((w) => void (w.plan[i].items = v))} />
+                <ListArea
+                  label="Expected outcomes or key deliverables, one per line"
+                  value={p.items}
+                  onChange={(v) => update((w) => void (w.plan[i].items = v))}
+                />
                 <div>
-                  <button className="del" onClick={() => update((w) => void w.plan.splice(i, 1))}>
-                    Remove
+                  <button className="text del" onClick={() => update((w) => void w.plan.splice(i, 1))}>
+                    Remove priority
                   </button>
                 </div>
               </div>
             ))}
           </Section>
 
-          <Section title="Support, escalations and risks" add="Add item" onAdd={() => update((w) => void w.challenges.push({ title: "", detail: "", kind: "support" }))} empty="None.">
+          <Section
+            title="Support, escalations and risks"
+            add="Add item"
+            onAdd={() => update((w) => void w.challenges.push({ title: "", detail: "", kind: "support" }))}
+            empty="None."
+          >
             {W.challenges.map((c, i) => (
               <div className="item" key={`${cur}-${i}-${W.accomplishments.length}-${W.plan.length}-${W.challenges.length}`}>
-                <div className="two" style={{ gridTemplateColumns: "minmax(0,1fr) 13em" }}>
-                  <input type="text" aria-label="Title" placeholder="Title" value={c.title} onChange={(e) => update((w) => void (w.challenges[i].title = e.target.value))} />
-                  <select aria-label="Type" value={c.kind} onChange={(e) => update((w) => void (w.challenges[i].kind = e.target.value as typeof c.kind))}>
-                    {Object.entries(CHALLENGE_KIND).map(([k, v]) => (
-                      <option key={k} value={k}>
-                        {v}
-                      </option>
-                    ))}
-                  </select>
+                <div className="cols two">
+                  <label className="f">
+                    What you need or worry about
+                    <input type="text" value={c.title} onChange={(e) => update((w) => void (w.challenges[i].title = e.target.value))} />
+                  </label>
+                  <label className="f">
+                    Type
+                    <select value={c.kind} onChange={(e) => update((w) => void (w.challenges[i].kind = e.target.value as typeof c.kind))}>
+                      {Object.entries(CHALLENGE_KIND).map(([k, v]) => (
+                        <option key={k} value={k}>
+                          {v}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 </div>
-                <textarea rows={2} aria-label="Detail" placeholder="Detail" value={c.detail} onChange={(e) => update((w) => void (w.challenges[i].detail = e.target.value))} />
+                <label className="f">
+                  Details (optional)
+                  <textarea rows={2} value={c.detail} onChange={(e) => update((w) => void (w.challenges[i].detail = e.target.value))} />
+                </label>
                 <div>
-                  <button className="del" onClick={() => update((w) => void w.challenges.splice(i, 1))}>
-                    Remove
+                  <button className="text del" onClick={() => update((w) => void w.challenges.splice(i, 1))}>
+                    Remove item
                   </button>
                 </div>
               </div>
             ))}
           </Section>
 
-          <label className="f">
-            Personal (optional, e.g. leave requests; your manager sees this)
+          <label className="f block">
+            Personal (optional, your manager sees this)
             <textarea rows={2} value={W.personal} onChange={(e) => update((w) => void (w.personal = e.target.value))} placeholder="e.g. Annual leave request" />
           </label>
 
           <div className="sbar">
-            <span className={status.err ? "err" : "note"}>{status.err ? status.text : ""}</span>
+            <span className={status.err ? "err" : "note"}>
+              {status.err
+                ? status.text
+                : `${W.accomplishments.length} update${W.accomplishments.length === 1 ? "" : "s"} and ${W.plan.length} priorit${W.plan.length === 1 ? "y" : "ies"} for ${weekLabel(W.week)}`}
+            </span>
             <button
-              className="ghost"
+              className="text"
               onClick={() => {
                 setList(null);
-                setStep(0);
                 setStatus({ text: "" });
                 if (editing) router.push("/reports");
               }}
@@ -423,7 +477,7 @@ export default function Submit({
               Discard
             </button>
             <button className="pri" onClick={save} disabled={saving}>
-              Save {list.length > 1 ? `${list.length} weeks` : "update"}
+              {saving ? "Saving…" : editing ? "Save changes" : <>Save {list.length > 1 ? `${list.length} weeks` : "update"}</>}
             </button>
           </div>
         </div>
@@ -432,57 +486,76 @@ export default function Submit({
   );
 }
 
-function Section({ title, add, onAdd, children, empty = "None yet." }: { title: string; add: string; onAdd: () => void; children: React.ReactNode[]; empty?: string }) {
+function Section({
+  title,
+  add,
+  onAdd,
+  children,
+  empty = "None yet.",
+}: {
+  title: string;
+  add: string;
+  onAdd: () => void;
+  children: React.ReactNode[];
+  empty?: string;
+}) {
   return (
-    <div>
-      <div className="row" style={{ justifyContent: "space-between" }}>
-        <h2 style={{ margin: 0 }}>{title}</h2>
-        <button onClick={onAdd}>{add}</button>
-      </div>
-      <div className="form" style={{ marginTop: 10, gap: 10 }}>
-        {children.length ? children : <p className="mut">{empty}</p>}
-      </div>
-    </div>
+    <section className="block">
+      <h2>{title}</h2>
+      <div className="items">{children.length ? children : <p className="mut">{empty}</p>}</div>
+      <button style={{ marginTop: 14 }} onClick={onAdd}>
+        {add}
+      </button>
+    </section>
   );
 }
 
 /** A textarea editing a list of lines; keeps the raw text while typing. */
-function ListArea({ label, placeholder, value, onChange }: { label: string; placeholder: string; value: string[]; onChange: (v: string[]) => void }) {
+function ListArea({ label, value, onChange }: { label: string; value: string[]; onChange: (v: string[]) => void }) {
   const [text, setText] = useState(value.join("\n"));
   return (
-    <textarea
-      rows={2}
-      aria-label={label}
-      placeholder={placeholder}
-      value={text}
-      onChange={(e) => {
-        setText(e.target.value);
-        onChange(lines(e.target.value));
-      }}
-    />
+    <label className="f">
+      {label}
+      <textarea
+        rows={2}
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          onChange(lines(e.target.value));
+        }}
+      />
+    </label>
   );
 }
 
-function MetricsInput({ value, onChange }: { value: WeekContent["accomplishments"][number]["metrics"]; onChange: (v: { label: string; value: string }[]) => void }) {
+function MetricsInput({
+  value,
+  onChange,
+}: {
+  value: WeekContent["accomplishments"][number]["metrics"];
+  onChange: (v: { label: string; value: string }[]) => void;
+}) {
   const [text, setText] = useState(value.map((m) => `${m.label}: ${m.value}`).join("; "));
   return (
-    <input
-      type="text"
-      aria-label="Test rates"
-      placeholder="Test rates, e.g. UAT execution: 95%; UAT pass: 86%"
-      value={text}
-      onChange={(e) => {
-        setText(e.target.value);
-        onChange(
-          e.target.value
-            .split(";")
-            .map((s) => {
-              const m = s.split(":");
-              return m.length > 1 ? { label: m[0].trim(), value: m.slice(1).join(":").trim() } : null;
-            })
-            .filter((x): x is { label: string; value: string } => !!x && !!x.label),
-        );
-      }}
-    />
+    <label className="f">
+      Test rates (optional)
+      <input
+        type="text"
+        placeholder="e.g. UAT execution: 95%; UAT pass: 86%"
+        value={text}
+        onChange={(e) => {
+          setText(e.target.value);
+          onChange(
+            e.target.value
+              .split(";")
+              .map((s) => {
+                const m = s.split(":");
+                return m.length > 1 ? { label: m[0].trim(), value: m.slice(1).join(":").trim() } : null;
+              })
+              .filter((x): x is { label: string; value: string } => !!x && !!x.label),
+          );
+        }}
+      />
+    </label>
   );
 }

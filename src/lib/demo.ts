@@ -1,0 +1,254 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { desc, eq, like, notLike } from "drizzle-orm";
+import { devLoginEnabled } from "@/auth";
+import { getDb, schema } from "@/db";
+import type { Challenge, Role, StatusKey, WeekContent } from "./report";
+import { addDays, lastWeek, parseDate, ymd } from "./weeks";
+
+/** Demo accounts live only on a developer's computer: never in production, never in a shared database. */
+export const demoEnabled = devLoginEnabled && !process.env.DATABASE_URL;
+
+const DOMAIN = "@demo.example";
+export const DEMO_VIEWS = [
+  { email: "manager" + DOMAIN, name: "Manager", text: "The whole team's week, who is missing, and what needs help.", icon: "people" },
+  { email: "employee" + DOMAIN, name: "Employee", text: "Your own reports, status changes and the submit form.", icon: "upload" },
+  { email: "admin" + DOMAIN, name: "Admin", text: "Every department, plus people, roles and setup.", icon: "flag" },
+] as const;
+
+type Stage = StatusKey | null;
+/** One status per week, oldest first; the text describes the newest week. */
+type Project = {
+  name: string;
+  weeks: [Stage, Stage, Stage, Stage, Stage];
+  now: string;
+  items?: string[];
+  metrics?: [string, string][];
+  due?: number;
+  next?: string;
+};
+type Person = { email: string; name: string; job: string; dept: string; role: Role; missing?: boolean; projects: Project[]; asks?: Challenge[] };
+
+const DESIGN = "UI/UX Design";
+const MERCHANT = "M-PESA Merchant Payment";
+
+const PEOPLE: Person[] = [
+  {
+    email: "manager" + DOMAIN,
+    name: "Demo Manager",
+    job: "Design Manager",
+    dept: DESIGN,
+    role: "manager",
+    projects: [
+      {
+        name: "Design review process",
+        weeks: ["in_progress", "in_progress", "in_review", "in_review", "completed"],
+        now: "Weekly review with product and development agreed and running.",
+      },
+      {
+        name: "Q1 design roadmap",
+        weeks: [null, null, "in_progress", "in_progress", "in_review"],
+        now: "Draft roadmap shared with department heads for comments.",
+        due: 11,
+        next: "Collect comments and agree the final list.",
+      },
+    ],
+  },
+  {
+    email: "employee" + DOMAIN,
+    name: "Demo Employee",
+    job: "UI/UX Designer",
+    dept: DESIGN,
+    role: "employee",
+    projects: [
+      {
+        name: "Bill payment redesign",
+        weeks: ["in_progress", "in_progress", "in_review", "in_development", "testing"],
+        now: "Screens built and in UAT with the support team.",
+        items: ["Saved billers now appear first.", "The receipt can be shared as an image."],
+        metrics: [
+          ["UAT execution", "80%"],
+          ["UAT pass", "92%"],
+        ],
+        due: 9,
+        next: "Fix the UAT comments and prepare the go-live checklist.",
+      },
+      {
+        name: "Onboarding illustrations",
+        weeks: [null, "in_progress", "in_progress", "in_review", "delivered"],
+        now: "Final set of twelve illustrations handed to development.",
+      },
+      {
+        name: "Accessibility check",
+        weeks: [null, null, null, "in_progress", "in_progress"],
+        now: "Contrast and text size checked on 18 of 30 screens.",
+        next: "Check the remaining 12 screens and list the fixes.",
+      },
+    ],
+    asks: [{ title: "Test phones", detail: "Two small-screen Android phones are needed for the accessibility check.", kind: "support" }],
+  },
+  {
+    email: "hana" + DOMAIN,
+    name: "Hana (demo)",
+    job: "Product Designer",
+    dept: DESIGN,
+    role: "employee",
+    projects: [
+      { name: "Savings goals", weeks: ["in_progress", "in_review", "in_development", "testing", "live"], now: "Live for all customers since Thursday." },
+      {
+        name: "Agent app home screen",
+        weeks: [null, "in_progress", "in_progress", "in_progress", "missed"],
+        now: "Review moved because the agent interviews ran late.",
+        due: 4,
+        next: "Finish the interviews and present the new home screen.",
+      },
+    ],
+  },
+  {
+    email: "dawit" + DOMAIN,
+    name: "Dawit (demo)",
+    job: "UX Researcher",
+    dept: DESIGN,
+    role: "employee",
+    missing: true,
+    projects: [
+      { name: "Customer interviews", weeks: ["in_progress", "in_progress", "completed", "in_progress", null], now: "" },
+      { name: "Usability test report", weeks: [null, "in_progress", "in_progress", "in_review", null], now: "" },
+    ],
+  },
+  {
+    email: "selam" + DOMAIN,
+    name: "Selam (demo)",
+    job: "Product Manager",
+    dept: MERCHANT,
+    role: "employee",
+    projects: [
+      {
+        name: "Merchant QR payments",
+        weeks: ["in_development", "in_development", "testing", "testing", "live"],
+        now: "Live with 40 pilot merchants; first week had no failed payments.",
+        next: "Open the pilot to 200 merchants.",
+      },
+      {
+        name: "Settlement report",
+        weeks: ["in_progress", "in_progress", "in_development", "in_development", "blocked"],
+        now: "Waiting for access to the settlement data.",
+        due: 2,
+        next: "Get access and finish the daily report.",
+      },
+    ],
+    asks: [{ title: "Settlement data access", detail: "Access was requested two weeks ago and is blocking the report.", kind: "blocker" }],
+  },
+  {
+    email: "yonas" + DOMAIN,
+    name: "Yonas (demo)",
+    job: "Test Engineer",
+    dept: MERCHANT,
+    role: "employee",
+    projects: [
+      {
+        name: "Refund flow testing",
+        weeks: [null, "testing", "testing", "testing", "testing"],
+        now: "Second round of testing under way; six defects are open.",
+        metrics: [
+          ["Test execution", "74%"],
+          ["Test pass", "63%"],
+        ],
+        due: 14,
+        next: "Retest the six open defects.",
+      },
+      {
+        name: "Automated checks",
+        weeks: ["in_progress", "in_progress", "in_progress", "completed", "completed"],
+        now: "Checks for the five main payment flows run every night.",
+      },
+    ],
+    asks: [{ title: "Release date", detail: "The refund release may slip if the open defects are not fixed this week.", kind: "risk" }],
+  },
+];
+
+const EARLIER: Record<StatusKey, string> = {
+  in_progress: "Work under way; first version shared with the team.",
+  in_review: "Sent for review; comments being collected.",
+  in_development: "Handed over and being built.",
+  testing: "In testing with the support team.",
+  completed: "Finished as planned.",
+  delivered: "Final files delivered.",
+  live: "Live for customers.",
+  missed: "Moved to next week.",
+  blocked: "Waiting on another team.",
+};
+
+const isDemo = like(schema.users.email, "%" + DOMAIN);
+
+export async function removeDemo() {
+  if (!demoEnabled) return;
+  const db = await getDb();
+  await db.delete(schema.users).where(isDemo); // their reports go with them
+}
+
+/** Creates the demo team once: five weeks of reports ending last week. */
+export async function ensureDemo() {
+  if (!demoEnabled) return;
+  const db = await getDb();
+  if ((await db.select({ id: schema.users.id }).from(schema.users).where(isDemo).limit(1)).length) return;
+
+  const deptId = async (name: string) => {
+    await db.insert(schema.departments).values({ id: randomUUID(), name }).onConflictDoNothing();
+    const [d] = await db.select().from(schema.departments).where(eq(schema.departments.name, name));
+    return d.id;
+  };
+  const depts: Record<string, string> = { [DESIGN]: await deptId(DESIGN), [MERCHANT]: await deptId(MERCHANT) };
+  const newest = parseDate(lastWeek())!;
+
+  await db.transaction(async (tx) => {
+    await tx.insert(schema.users).values({ id: randomUUID(), email: "admin" + DOMAIN, name: "Demo Admin", jobTitle: "PMO", role: "admin", remind: "no" });
+    for (const p of PEOPLE) {
+      const userId = randomUUID();
+      await tx
+        .insert(schema.users)
+        .values({ id: userId, email: p.email, name: p.name, jobTitle: p.job, departmentId: depts[p.dept], role: p.role, remind: "no" });
+      for (let i = 0; i < 5; i++) {
+        const last = i === 4;
+        if (last && p.missing) continue;
+        const monday = addDays(newest, (i - 4) * 7);
+        const on = p.projects.filter((x) => x.weeks[i]);
+        const ahead = p.projects.filter((x) => (last ? !!x.next : !!x.weeks[i + 1]));
+        const content: WeekContent = {
+          weekNo: "",
+          accomplishments: on.map((x) => ({
+            project: x.name,
+            summary: last ? x.now : EARLIER[x.weeks[i]!],
+            items: last ? (x.items ?? []) : [],
+            status: x.weeks[i]!,
+            metrics: last ? (x.metrics ?? []).map(([label, value]) => ({ label, value })) : [],
+            targetDate: last && x.due ? ymd(addDays(newest, 7 + x.due)) : "",
+            previousTarget: "",
+          })),
+          challenges: last ? (p.asks ?? []) : [],
+          plan: ahead.map((x) => ({
+            project: x.name,
+            items: [last ? x.next! : "Move the work to its next step."],
+            due: last && x.due ? ymd(addDays(newest, 7 + x.due)) : "",
+          })),
+          personal: "",
+        };
+        await tx.insert(schema.reports).values({ id: randomUUID(), userId, week: ymd(monday), content, source: "demo data", submittedAt: addDays(monday, 7) });
+      }
+    }
+  });
+}
+
+/** What the sign-in page lists on a developer's computer. */
+export async function localAccounts() {
+  if (!demoEnabled) return { hasDemo: false, others: [] };
+  const db = await getDb();
+  const demo = await db.select({ id: schema.users.id }).from(schema.users).where(isDemo).limit(1);
+  const others = await db
+    .select({ email: schema.users.email, name: schema.users.name, role: schema.users.role })
+    .from(schema.users)
+    .where(notLike(schema.users.email, "%" + DOMAIN))
+    .orderBy(desc(schema.users.lastSeenAt))
+    .limit(8);
+  return { hasDemo: demo.length > 0, others };
+}
