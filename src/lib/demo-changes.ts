@@ -3,6 +3,7 @@ import { deflateRawSync, inflateRawSync } from "node:zlib";
 import { cookies } from "next/headers";
 import { z } from "zod";
 import { getDb, schema, temporaryDb } from "@/db";
+import { DailySchema, type Daily } from "./daily";
 import { cleanWeek, normalizeWeek } from "./report";
 import { demoReportId } from "./demo";
 import { HttpError } from "./http-error";
@@ -24,15 +25,35 @@ const Changes = z.array(
 );
 type Change = z.infer<typeof Changes>[number];
 
+const pack = (v: unknown) => deflateRawSync(JSON.stringify(v), { level: 9 }).toString("base64url");
+/** The fallback is for text damaged or edited by hand: the sample team is shown then. */
+function unpack<T>(text: string, shape: z.ZodType<T>, or: T): T {
+  if (!text) return or;
+  try {
+    return shape.parse(JSON.parse(inflateRawSync(Buffer.from(text, "base64url"), { maxOutputLength: 200_000 }).toString()));
+  } catch {
+    return or;
+  }
+}
+const full = () =>
+  new HttpError(413, "This demo has no database and can't remember more changes. Sign in as Admin and reset the demo, or save a shorter report.");
+
 async function read(): Promise<Change[]> {
   const jar = await cookies();
-  const text = Array.from({ length: PARTS }, (_, i) => jar.get(NAME + i)?.value ?? "").join("");
-  if (!text) return [];
-  try {
-    return Changes.parse(JSON.parse(inflateRawSync(Buffer.from(text, "base64url"), { maxOutputLength: 200_000 }).toString()));
-  } catch {
-    return []; // damaged or edited by hand: show the sample team
-  }
+  return unpack(Array.from({ length: PARTS }, (_, i) => jar.get(NAME + i)?.value ?? "").join(""), Changes, []);
+}
+
+// Daily team reports: the newest one of each team
+const DAILY = "demo_daily";
+const DailyChanges = z.array(z.object({ team: z.string(), day: z.string(), by: z.string(), content: DailySchema }));
+
+export async function readDemoDaily() {
+  return unpack((await cookies()).get(DAILY)?.value ?? "", DailyChanges, []);
+}
+export async function saveDemoDaily(r: { team: string; day: string; by: string; content: Daily }) {
+  const text = pack([...(await readDemoDaily()).filter((x) => x.team !== r.team), r]);
+  if (text.length > SIZE) throw full();
+  (await cookies()).set(DAILY, text, OPTIONS);
 }
 
 /** The sample reports as this visitor left them. Outside this kind of demo the rows come back untouched. */
@@ -71,9 +92,8 @@ export async function saveDemoChanges(list: { userId: string; week: string; sour
   const next = new Map((await read()).map((x) => [x.u + x.w, x]));
   for (const r of list)
     next.set(r.userId + r.week, { u: r.userId, w: r.week, s: r.source.slice(0, 80), t: r.submittedAt.getTime(), c: r.content && cleanWeek(r.content) });
-  const text = deflateRawSync(JSON.stringify([...next.values()]), { level: 9 }).toString("base64url");
-  if (text.length > PARTS * SIZE)
-    throw new HttpError(413, "This demo has no database and can't remember more changes. Sign in as Admin and reset the demo, or save a shorter report.");
+  const text = pack([...next.values()]);
+  if (text.length > PARTS * SIZE) throw full();
   const jar = await cookies();
   for (let i = 0; i < PARTS; i++) {
     const part = text.slice(i * SIZE, (i + 1) * SIZE);
@@ -85,6 +105,7 @@ export async function saveDemoChanges(list: { userId: string; week: string; sour
 export async function clearDemoChanges() {
   const jar = await cookies();
   for (let i = 0; i < PARTS; i++) jar.delete(NAME + i);
+  jar.delete(DAILY);
 }
 
 /** People and departments are the same for every visitor here. */

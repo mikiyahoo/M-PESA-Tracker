@@ -75,12 +75,6 @@ export const DraftWeekSchema = WeekContentSchema.extend({
 export type DraftWeek = z.infer<typeof DraftWeekSchema>;
 
 export const SaveRequestSchema = z.object({
-  profile: z.object({
-    name: z.string().max(120),
-    jobTitle: z.string().max(120),
-    departmentId: z.string().min(1),
-    section: z.string().max(120),
-  }),
   weeks: z.array(DraftWeekSchema).min(1).max(26),
   uploadId: z.string().nullable().optional(),
 });

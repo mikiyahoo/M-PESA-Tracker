@@ -27,6 +27,12 @@ export const weekLabel = (k: string) => {
   const b = addDays(a, 6);
   return `${fmt(a)} – ${fmt(b)}, ${b.getFullYear()}`;
 };
+/** Weeks are counted inside a month: the one starting on its first Monday is week 1. So a month has four weeks, sometimes five. */
+export const weekInMonth = (k: string) => Math.ceil((parseDate(k)?.getDate() ?? 0) / 7);
+export const weekName = (k: string) => {
+  const d = parseDate(k);
+  return d ? `${d.toLocaleDateString("en-GB", { month: "long" })}, week ${weekInMonth(k)}` : k;
+};
 export const weekShort = (k: string) => fmtDate(k);
 export const weekOf = (s: string) => {
   const d = parseDate(s);

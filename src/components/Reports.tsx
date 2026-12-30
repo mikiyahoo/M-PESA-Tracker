@@ -243,7 +243,7 @@ export default function Reports({
             week: w,
             total: x?.accomplishments.length ?? 0,
             done: x?.accomplishments.filter((a) => DONE.has(a.status)).length ?? 0,
-            note: x ? x.weekNo || "Submitted" : "No report",
+            note: x ? "Submitted" : "No report",
             off: !x,
           };
         })}

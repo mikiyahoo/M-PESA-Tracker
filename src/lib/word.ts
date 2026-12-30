@@ -15,7 +15,7 @@ import {
   WidthType,
 } from "docx";
 import { STATUS, type PersonDTO, type ReportDTO } from "./report";
-import { fmtDate, nextWeek, weekLabel } from "./weeks";
+import { fmtDate, nextWeek, weekInMonth, weekLabel } from "./weeks";
 
 // Word export in the team's Weekly Status Update format.
 const RED = "C00000";
@@ -41,7 +41,7 @@ function reportBlocks(person: PersonDTO, r: ReportDTO): (Paragraph | Table)[] {
   const out: (Paragraph | Table)[] = [];
   const nm = nextWeek(r.week);
   out.push(
-    p([run(`Weekly Updates: ${r.weekNo ? r.weekNo + "/" : ""}${fmtDate(nm)} (${weekLabel(r.week)})`, { bold: true, color: RED, size: 26 })], {
+    p([run(`Weekly Updates: Week ${weekInMonth(r.week)}/${fmtDate(nm)} (${weekLabel(r.week)})`, { bold: true, color: RED, size: 26 })], {
       spacingAfter: 160,
     }),
   );

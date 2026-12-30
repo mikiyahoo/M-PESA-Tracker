@@ -1,6 +1,6 @@
 # Weekly report tracker
 
-The web app from the *Weekly report tracker – proposal*. Staff upload their usual Weekly Status Update (Word, PDF or a photo). Claude reads every week in it and fills in the form, the employee checks it and saves, and managers see their department's week on one dashboard.
+The web app from the *Weekly report tracker – proposal*. Staff fill in their report in five short steps, check it and submit. If they already have it as a Word file, PDF or photo, the app reads it and fills in the steps. Managers see their department's week on one dashboard.
 
 ## What's built
 
@@ -9,7 +9,9 @@ The web app from the *Weekly report tracker – proposal*. Staff upload their us
 | Sign in with the company account | Microsoft Entra ID through Auth.js (`src/auth.ts`) |
 | Upload Word / PDF / photo, several weeks at once | `/submit` → `POST /api/extract` |
 | AI fills Last week update, priorities, missed targets, support needs | Claude structured output (`src/lib/ai.ts`); a built-in reader handles team-format Word files when no key is set (`src/lib/local-reader.ts`) |
-| Check, correct and save | `/submit` form → `POST /api/reports` (saving a week again replaces it) |
+| Report in steps, review and submit | `/submit` → `POST /api/reports` (submitting a week again replaces it) |
+| Daily team report in steps | `/daily` → `POST /api/daily` (one per team and day), for managers and admins |
+| Name, job title and department from an Excel list | `PEOPLE_FILE` (`src/lib/people.ts`) |
 | Dashboard: submitted / not submitted by department and section, what went live, missed targets and support asks, UAT/Beta progress, go-live dates, last week's priorities done, AI summary | `/` (`src/components/Overview.tsx`) |
 | Any report as a Word file in the team format | `GET /api/export` (one week, all weeks, or a team's week) |
 | Only the right department and role see each report | `src/lib/access.ts`: employees see their own, managers their department, admins everything |
@@ -45,14 +47,25 @@ In `.env.local`, set `AUTH_SECRET` to a long random string, set `ADMIN_EMAILS` t
 - New year: make a new workbook and change `EXCEL_FILE`, and set `EXCEL_SINCE` to its first Monday, so older weeks stay in the old file.
 - For a server without OneDrive, the app would have to use Microsoft Graph, which needs an app registration from IT and a signed-in work account.
 
+## People come from an Excel list
+
+Nobody types their name, job title or department. Copy `samples/people.xlsx` to a synced folder, set its full path as `PEOPLE_FILE`, and add one row per person with the email they sign in with.
+
+- The app only reads the list, each time someone opens a report form. A filled cell wins over what is saved in the app; an empty one changes nothing. A department that doesn't exist yet is created.
+- Roles are not in the list. Admins give them on `/admin`.
+- Whoever can edit the list decides which department a person belongs to, and so which manager sees their reports. Share it with the PMO only.
+
+Week numbers are worked out by the app: the week that starts on the first Monday of a month is week 1.
+
 ## Today: the CEO's page
 
-`/today` answers three questions from one workbook: what needs me today, is every team reaching its goal, and what is coming. Admins see it, and it opens first after they sign in.
+`/today` answers three questions from the teams' daily reports: what needs me today, is every team reaching its goal, and what is coming. Admins see it, and it opens first after they sign in.
 
 - Copy `samples/department-report.xlsx`, put it in a shared folder and set its full path as `DEPARTMENT_FILE`. Without it the page shows the sample.
-- Each department fills in its own sheet every morning. A new sheet with the same layout appears on the page by itself.
+- Team leads report in the app at `/daily` (**Submit → Daily team report**). A manager can report for the team with the same name as their department, admins for every team. The five steps are now, next, challenges and blockers, numbers, and review. The form keeps open work, open challenges and yesterday's numbers from the last report.
+- A department can still fill in its own sheet instead. The newer report counts; on the same day, the one from the app. A new sheet with the same layout appears on the page by itself.
 - The page says which teams still show sample data, until the sentence with "Sample data" in row 2 of their sheet is deleted.
-- The app only reads this workbook. The numbers shown first are the ones listed on its "CEO page" sheet.
+- The app only reads this workbook. It also sets which teams there are and which numbers they report. The numbers shown first are the ones listed on its "CEO page" sheet.
 
 ## Put a public demo online (Vercel)
 

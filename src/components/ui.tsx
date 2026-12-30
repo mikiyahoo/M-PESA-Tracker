@@ -11,6 +11,20 @@ export function KeyText({ children }: { children: string }) {
   return <>{keyParts(children).map((x, i) => (x.key ? <strong key={i}>{x.text}</strong> : x.text))}</>;
 }
 
+const TONE: Record<string, string> = {
+  Blocker: "bad",
+  Challenge: "fair",
+  "On track": "good",
+  "At risk": "fair",
+  "Off track": "bad",
+  Decision: "bad",
+  Help: "fair",
+  Win: "good",
+  Risk: "bad",
+  "Coming up": "fair",
+};
+export const Tag = ({ children }: { children: string }) => <span className={"tag " + (TONE[children] ?? "")}>{children}</span>;
+
 /** A status as a coloured dot and its name. The text stays in ink so it reads on any background. */
 export function Status({ k }: { k: StatusKey }) {
   const s = STATUS[k] ?? STATUS.in_progress;

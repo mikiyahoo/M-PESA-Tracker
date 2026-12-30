@@ -5,7 +5,7 @@ import { basename, dirname, extname } from "node:path";
 import { DEMO_DOMAIN } from "@/auth";
 import { getDb, schema, temporaryDb } from "@/db";
 import { normalizeWeek, STATUS, type WeekContent } from "./report";
-import { addDays, lastWeek, monday, parseDate, weekLabel, ymd } from "./weeks";
+import { lastWeek, monday, weekLabel, weekName, ymd } from "./weeks";
 import { readWorkbook, toSerial, writeWorkbook, type Cell, type Sheet } from "./xlsx";
 
 /**
@@ -124,11 +124,6 @@ async function loadDb() {
 }
 type Db = Awaited<ReturnType<typeof loadDb>>;
 
-const isoWeek = (d: Date) => {
-  const thursday = addDays(d, 3);
-  return 1 + Math.floor((Date.UTC(thursday.getFullYear(), thursday.getMonth(), thursday.getDate()) - Date.UTC(thursday.getFullYear(), 0, 1)) / (7 * 864e5));
-};
-
 function buildSheets(db: Db): Sheet[] {
   const weeks = [...new Set([...db.blocks.map((b) => b.week), lastWeek(), ymd(monday(new Date()))])].filter((w) => w >= SINCE).sort();
   const lines: [string, "title" | "section" | "note"][] = [
@@ -165,12 +160,11 @@ function buildSheets(db: Db): Sheet[] {
     ...db.teams.map((team): Sheet => {
       const rows: Sheet["rows"] = [header(COLUMNS)];
       for (const week of weeks) {
-        const start = parseDate(week)!;
         rows.push({
           height: 24,
           cells: COLUMNS.map((_, i) =>
             i === 0
-              ? { v: `Week ${isoWeek(start)}`, s: "week" }
+              ? { v: weekName(week), s: "week" }
               : i === 2
                 ? { v: weekLabel(week), s: "week" }
                 : i === 9

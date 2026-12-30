@@ -80,6 +80,9 @@ export function canView(viewer: CurrentUser, target: { id: string; departmentId:
 /** The CEO's page shows every team, revenue included, so department managers don't get it. */
 export const canSeeToday = (u: CurrentUser) => u.role === "admin";
 
+/** Team leads and admins send the daily report. Which teams: see `dailyTeams` in lib/today.ts. */
+export const canReportDaily = (u: CurrentUser) => u.role === "admin" || u.role === "manager";
+
 export const canSeeDashboard = (u: CurrentUser) => u.role === "admin" || u.role === "manager";
 
 /** People and reports the viewer may see, for the last `weeks` weeks. */

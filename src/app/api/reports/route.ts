@@ -38,13 +38,11 @@ export async function POST(req: Request) {
             : "the form";
       throw new HttpError(400, `Some details are missing or invalid: check ${field}.`);
     }
-    const { profile, weeks, uploadId } = parsed.data;
+    const { weeks, uploadId } = parsed.data;
     const db = await getDb();
 
-    const [dept] = await db.select().from(schema.departments).where(eq(schema.departments.id, profile.departmentId));
-    if (!dept) throw new HttpError(400, "Choose your department from the list.");
-    if (profile.section && dept.sections.length && !dept.sections.includes(profile.section))
-      throw new HttpError(400, "Choose a section from the list for your department.");
+    // Name, job title and department come from the People list or the Admin page, never from the form
+    if (!user.departmentId) throw new HttpError(400, "Your department is missing. Ask the PMO to add you to the People list in Excel.");
 
     const keys = weeks.map((w) => weekOf(w.week));
     if (keys.some((k) => !k)) throw new HttpError(400, "A week date is invalid.");
@@ -61,22 +59,9 @@ export async function POST(req: Request) {
     }
 
     if (temporaryDb) {
-      const same = profile.name.trim() === user.name && profile.jobTitle.trim() === user.jobTitle && dept.id === user.departmentId;
-      if (!same || profile.section.trim() !== user.section)
-        throw new HttpError(400, "This demo has no database, so your name, job title and department can't be changed. Put them back, then save.");
       await saveDemoChanges(weeks.map((w, i) => ({ userId: user.id, week: keys[i]!, source: w.source, submittedAt: new Date(), content: w })));
       return Response.json({ saved: keys });
     }
-
-    await db
-      .update(schema.users)
-      .set({
-        name: profile.name.trim() || user.name,
-        jobTitle: profile.jobTitle.trim(),
-        departmentId: dept.id,
-        section: profile.section.trim(),
-      })
-      .where(eq(schema.users.id, user.id));
 
     const now = new Date();
     for (let i = 0; i < weeks.length; i++) {
