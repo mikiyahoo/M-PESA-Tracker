@@ -8,6 +8,7 @@ import { aiConfigured } from "@/lib/ai";
 import { demoMode, entraConfigured } from "@/auth";
 import { resetDemo } from "@/lib/demo";
 import { clearDemoChanges } from "@/lib/demo-changes";
+import { excelStatus, syncExcel } from "@/lib/excel";
 import { getDb, schema, temporaryDb } from "@/db";
 
 export const dynamic = "force-dynamic";
@@ -15,6 +16,8 @@ export const dynamic = "force-dynamic";
 export default async function AdminPage() {
   const user = await requireUser();
   if (user.role !== "admin") redirect("/");
+  await syncExcel();
+  const excel = await excelStatus();
   const db = await getDb();
   const depts = await db.select().from(schema.departments).orderBy(asc(schema.departments.name));
   const users = await db.select().from(schema.users).orderBy(asc(schema.users.name));
@@ -44,6 +47,30 @@ export default async function AdminPage() {
           lastSeen: u.lastSeenAt ? new Date(u.lastSeenAt).toISOString() : null,
         }))}
       />
+      {excel && (
+        <section className="block">
+          <h2>Excel file</h2>
+          <p>
+            {excel.problem ? <b>{excel.problem}</b> : "Reports are saved in this file, and changes made in Excel come back here."}
+            <br />
+            <span className="mut">
+              {excel.file}
+              {excel.changed && `, last changed ${excel.changed.toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" })} on this computer`}
+            </span>
+          </p>
+          <p className="mut">OneDrive uploads the file from here. While someone has it open online, that can wait; the app keeps every report meanwhile.</p>
+          {excel.copies.length > 0 && (
+            <p>
+              <b>OneDrive made a second copy:</b> {excel.copies.join(", ")}. The app uses the main file and has put its own newer reports back into it. Look for
+              anything missing, then delete the copy.
+            </p>
+          )}
+          {excel.sampleOnly && <p className="mut">Test setting: only the sample team is written to the file, not real reports.</p>}
+          {excel.unknown.length > 0 && (
+            <p>Lines the app can&apos;t use, because the name isn&apos;t on the People sheet or the line is incomplete: {excel.unknown.join("; ")}</p>
+          )}
+        </section>
+      )}
       {demoMode && (
         <section className="block">
           <details className="alt">

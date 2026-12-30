@@ -20,7 +20,7 @@ const STEPS: { icon: IconName; name: string; text: string }[] = [
 ];
 
 export default async function SignInPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  if (await getCurrentUser()) redirect("/");
+  if (await getCurrentUser()) redirect("/today");
   const { error } = await searchParams;
   const { hasDemo, others } = await localAccounts();
 
@@ -29,7 +29,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
     const email = String(fd.get("email") || "");
     if (DEMO_VIEWS.some((v) => v.email === email)) await ensureDemo();
     try {
-      await signIn(demoMode ? "demo" : "dev", { email, name: String(fd.get("name") || ""), redirectTo: "/" });
+      await signIn(demoMode ? "demo" : "dev", { email, name: String(fd.get("name") || ""), redirectTo: "/today" });
     } catch (e) {
       if (e instanceof AuthError) redirect("/signin?error=" + e.type);
       throw e;
@@ -71,7 +71,7 @@ export default async function SignInPage({ searchParams }: { searchParams: Promi
             <form
               action={async () => {
                 "use server";
-                await signIn("microsoft-entra-id", { redirectTo: "/" });
+                await signIn("microsoft-entra-id", { redirectTo: "/today" });
               }}
             >
               <button className="pri" type="submit">

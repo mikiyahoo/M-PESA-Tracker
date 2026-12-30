@@ -4,6 +4,7 @@ import { temporaryDb } from "@/db";
 import type { CurrentUser } from "@/lib/access";
 
 const TABS = [
+  { href: "/today", label: "Today", key: "today", admins: true },
   { href: "/", label: "Team", key: "overview", managers: true },
   { href: "/reports", label: "Reports", key: "reports" },
   { href: "/submit", label: "Submit", key: "submit" },

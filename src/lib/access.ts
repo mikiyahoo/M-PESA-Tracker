@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { getDb, schema } from "@/db";
 import { withDemoChanges } from "./demo-changes";
+import { syncExcel } from "./excel";
 import { HttpError } from "./http-error";
 import { normalizeWeek, type PersonDTO, type ReportDTO, type Role, type TeamData } from "./report";
 import { addDays, monday, ymd } from "./weeks";
@@ -76,10 +77,14 @@ export function canView(viewer: CurrentUser, target: { id: string; departmentId:
   return viewer.role === "manager" && !!viewer.departmentId && viewer.departmentId === target.departmentId;
 }
 
+/** The CEO's page shows every team, revenue included, so department managers don't get it. */
+export const canSeeToday = (u: CurrentUser) => u.role === "admin";
+
 export const canSeeDashboard = (u: CurrentUser) => u.role === "admin" || u.role === "manager";
 
 /** People and reports the viewer may see, for the last `weeks` weeks. */
 export async function loadTeamData(viewer: CurrentUser, weeks = 26): Promise<TeamData> {
+  await syncExcel();
   const db = await getDb();
   const depts = await db.select({ id: schema.departments.id, name: schema.departments.name }).from(schema.departments);
   const deptName = new Map(depts.map((d) => [d.id, d.name]));

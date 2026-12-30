@@ -32,6 +32,27 @@ In `.env.local`, set `AUTH_SECRET` to a long random string, set `ADMIN_EMAILS` t
 
 `npm run fixture` writes `tests/fixtures/sample-weekly-update.docx`, a two-week update in the team format, for trying uploads.
 
+## Keep the reports in an Excel file (OneDrive)
+
+1. Start OneDrive on the computer that runs the app and wait until the workbook is in the OneDrive folder.
+2. In `.env.local` set `EXCEL_FILE` to its full path. Set `EXCEL_SAMPLE_ONLY=true` to try it with the demo team only.
+3. Restart the app. **Admin → Excel file** shows whether it works, and any line the app can't use.
+
+- The app's own database stays the working copy. Every page load reads changes made in Excel; every save is written to Excel.
+- If the same week was changed in both places, the Excel version wins. The replaced version is kept in `.data/excel-replaced.jsonl`.
+- OneDrive does the uploading. While someone has the file open online, the app's saves can wait on this computer, so close it when done. If OneDrive makes a second copy, the Admin page says so.
+- While the file is open in desktop Excel, the app waits and writes later. Personal notes are never written to the file.
+- New year: make a new workbook and change `EXCEL_FILE`, and set `EXCEL_SINCE` to its first Monday, so older weeks stay in the old file.
+- For a server without OneDrive, the app would have to use Microsoft Graph, which needs an app registration from IT and a signed-in work account.
+
+## Today: the CEO's page
+
+`/today` answers three questions from one workbook: what needs me today, is every team reaching its goal, and what is coming. Admins see it, and it opens first after they sign in.
+
+- Copy `samples/department-report.xlsx`, put it in a shared folder and set its full path as `DEPARTMENT_FILE`. Without it the page shows the sample.
+- Each department fills in its own sheet every morning. A new sheet with the same layout appears on the page by itself.
+- The app only reads this workbook. The numbers shown first are the ones listed on its "CEO page" sheet.
+
 ## Put a public demo online (Vercel)
 
 1. In Vercel, import this repository and add the environment variable `DEMO_MODE` = `true`.

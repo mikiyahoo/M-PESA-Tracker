@@ -5,6 +5,7 @@ import { cleanWeek, SaveRequestSchema } from "@/lib/report";
 import { audit } from "@/lib/users";
 import { weekOf } from "@/lib/weeks";
 import { saveDemoChanges } from "@/lib/demo-changes";
+import { syncExcel } from "@/lib/excel";
 import { getDb, schema, temporaryDb } from "@/db";
 
 export const runtime = "nodejs";
@@ -91,6 +92,7 @@ export async function POST(req: Request) {
         });
     }
     await audit(user.id, "save", keys.join(","));
+    await syncExcel();
     return Response.json({ saved: keys });
   } catch (e) {
     return apiError(e);
