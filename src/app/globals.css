@@ -46,6 +46,11 @@ ul { margin: 0; }
 .top nav a { display: flex; align-items: center; color: #fff; text-decoration: none; font-weight: 500; border-block: 3px solid transparent; }
 .top nav a:hover { border-bottom-color: rgb(255 255 255 / .5); }
 .top nav a[aria-current] { font-weight: 600; border-bottom-color: #fff; }
+/* a clicked tab takes the line at once; the old page fades only if the new one is slow */
+.top nav:has([data-pending]) a[aria-current] { border-bottom-color: transparent; }
+.top nav a:has([data-pending]) { border-bottom-color: #fff; }
+main { transition: opacity .15s; }
+body:has(.top [data-pending]) main { opacity: .45; transition-delay: .15s; }
 .who { margin-left: auto; display: flex; align-items: center; gap: 16px; font-size: 14px; text-align: right; line-height: 1.25; }
 .who small { display: block; color: #fff; font-size: 12.5px; }
 .who button { min-height: 34px; padding: 4px 12px; font-size: 13.5px; background: transparent; color: #fff; border-color: rgb(255 255 255 / .45); }
@@ -255,7 +260,7 @@ td.end { text-align: right; white-space: nowrap; }
 @media (max-width: 680px) {
   main.wrap { padding-block: 24px 56px; }
   .top .wrap { flex-wrap: wrap; padding-top: 12px; }
-  .top nav { order: 3; width: 100%; gap: 0; justify-content: space-between; }
+  .top nav { order: 3; width: 100%; gap: clamp(14px, 5vw, 32px); }
   .top nav a { min-height: 44px; }
   .who { gap: 10px; }
   .filters, .filters label { width: 100%; }
@@ -274,6 +279,15 @@ td.end { text-align: right; white-space: nowrap; }
 .woven { color: #fff; }
 
 .top:has(+ main > .head) { background: transparent; }
+/* wide screens: the tabs stay in view, and turn solid red once the page moves under them */
+@media (min-width: 861px) {
+  .top, .top:has(+ main > .head) { position: sticky; top: 0; z-index: 10; background: var(--brand); }
+  html { scroll-padding-top: 80px; }
+  @supports (animation-timeline: scroll()) {
+    .top:has(+ main > .head) { background: transparent; animation: solid linear both; animation-timeline: scroll(); animation-range: 0 48px; }
+  }
+}
+@keyframes solid { to { background: var(--brand); } }
 .top:has(+ main > .head) + main { padding-top: 0; }
 .head { position: relative; isolation: isolate; color: #fff; padding-top: 36px; margin-bottom: 52px; }
 .head::before { content: ""; position: absolute; z-index: -2; inset: -110px calc(50% - 50vw) -28px; --ring: right -90px top -170px / 640px; }

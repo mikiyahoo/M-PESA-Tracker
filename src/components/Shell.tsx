@@ -1,7 +1,7 @@
-import Link from "next/link";
 import { demoMode, signOut } from "@/auth";
 import { temporaryDb } from "@/db";
 import type { CurrentUser } from "@/lib/access";
+import Tabs from "./Tabs";
 
 const TABS = [
   { href: "/today", label: "Today", key: "today", admins: true },
@@ -19,13 +19,7 @@ export default function Shell({ user, active, children }: { user: CurrentUser; a
         <div className="wrap">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src="/mpesa-logo.png" alt="M-PESA weekly report tracker" />
-          <nav>
-            {tabs.map((t) => (
-              <Link key={t.key} href={t.href} aria-current={t.key === active ? "page" : undefined}>
-                {t.label}
-              </Link>
-            ))}
-          </nav>
+          <Tabs tabs={tabs.map(({ key, href, label }) => ({ key, href, label }))} active={active} />
           <div className="who">
             <span title={user.email}>
               {user.name || user.email}
