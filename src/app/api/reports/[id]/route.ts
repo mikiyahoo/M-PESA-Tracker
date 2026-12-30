@@ -45,7 +45,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       .returning({ id: schema.reports.id });
     if (!done.length) throw new HttpError(409, "This report changed since you opened it. Reload the page and try again.");
     await audit(user.id, "status", `${r.userId}/${r.week}/${index}/${status}`);
-    await syncExcel();
+    void syncExcel(); // the report is already saved; the Excel file follows
     return Response.json({ ok: true });
   } catch (e) {
     return apiError(e);
@@ -70,7 +70,7 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
     if (r.userId !== user.id && user.role !== "admin") throw new HttpError(403, "You can only delete your own reports.");
     await db.delete(schema.reports).where(eq(schema.reports.id, id));
     await audit(user.id, "delete", `${r.userId}/${r.week}`);
-    await syncExcel();
+    void syncExcel(); // the report is already saved; the Excel file follows
     return Response.json({ ok: true });
   } catch (e) {
     return apiError(e);

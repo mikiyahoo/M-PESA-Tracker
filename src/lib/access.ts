@@ -84,7 +84,7 @@ export const canSeeDashboard = (u: CurrentUser) => u.role === "admin" || u.role 
 
 /** People and reports the viewer may see, for the last `weeks` weeks. */
 export async function loadTeamData(viewer: CurrentUser, weeks = 26): Promise<TeamData> {
-  await syncExcel();
+  void syncExcel(); // tries again if the last save could not reach the file; the page does not wait for it
   const db = await getDb();
   const depts = await db.select({ id: schema.departments.id, name: schema.departments.name }).from(schema.departments);
   const deptName = new Map(depts.map((d) => [d.id, d.name]));

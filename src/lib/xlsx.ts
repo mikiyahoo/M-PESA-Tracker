@@ -1,4 +1,4 @@
-// Just enough of the Excel file format to write our workbook and to read it back after Excel has saved it.
+// Just enough of the Excel file format to write our workbook (locked against accidental typing) and to read workbooks people fill in.
 import { DOMParser } from "@xmldom/xmldom";
 import JSZip from "jszip";
 
@@ -8,8 +8,6 @@ export type Sheet = {
   name: string;
   widths: number[];
   rows: { cells: (Styled | null)[]; height?: number }[];
-  /** Column letter to the values offered in the cell. */
-  lists?: Record<string, readonly string[]>;
   /** Column letter, the texts that get the colour, and which colour. */
   marks?: { col: string; texts: string[]; look: 0 | 1 | 2 | 3 }[];
   header?: boolean;
@@ -98,13 +96,7 @@ function sheetXml(s: Sheet, first: boolean) {
       return `<conditionalFormatting sqref="${m.col}2:${m.col}5000"><cfRule type="expression" dxfId="${m.look}" priority="${++priority}"><formula>${esc(m.texts.length > 1 ? `OR(${test})` : test)}</formula></cfRule></conditionalFormatting>`;
     })
     .join("");
-  const lists = Object.entries(s.lists ?? {})
-    .map(
-      ([col, v]) =>
-        `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="Choose from the list" error="Pick one of the values in the list." sqref="${col}2:${col}5000"><formula1>${esc(`"${v.join(",")}"`)}</formula1></dataValidation>`,
-    )
-    .join("");
-  return `${XML}<worksheet xmlns="${MAIN}"><sheetPr>${s.tab ? '<tabColor rgb="FFC8102E"/>' : ""}<pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"${first ? ' showGridLines="0" tabSelected="1"' : ""}>${s.header ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ""}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${s.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData>${marks}${lists ? `<dataValidations count="${Object.keys(s.lists!).length}">${lists}</dataValidations>` : ""}<pageSetup orientation="landscape" fitToHeight="0"/></worksheet>`;
+  return `${XML}<worksheet xmlns="${MAIN}"><sheetPr>${s.tab ? '<tabColor rgb="FFC8102E"/>' : ""}<pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0"${first ? ' showGridLines="0" tabSelected="1"' : ""}>${s.header ? '<pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/>' : ""}</sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${s.widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols><sheetData>${rows}</sheetData><sheetProtection sheet="1" formatColumns="0" formatRows="0"/>${marks}<pageSetup orientation="landscape" fitToHeight="0"/></worksheet>`;
 }
 
 export async function writeWorkbook(sheets: Sheet[]): Promise<Buffer> {

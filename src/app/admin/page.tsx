@@ -51,7 +51,7 @@ export default async function AdminPage() {
         <section className="block">
           <h2>Excel file</h2>
           <p>
-            {excel.problem ? <b>{excel.problem}</b> : "Reports are saved in this file, and changes made in Excel come back here."}
+            {excel.problem ? <b>{excel.problem}</b> : "Every report is written to this file. It is only for reading: make changes in the app."}
             <br />
             <span className="mut">
               {excel.file}
@@ -61,14 +61,11 @@ export default async function AdminPage() {
           <p className="mut">OneDrive uploads the file from here. While someone has it open online, that can wait; the app keeps every report meanwhile.</p>
           {excel.copies.length > 0 && (
             <p>
-              <b>OneDrive made a second copy:</b> {excel.copies.join(", ")}. The app uses the main file and has put its own newer reports back into it. Look for
-              anything missing, then delete the copy.
+              <b>OneDrive made a second copy:</b> {excel.copies.join(", ")}. The main file is right. The copy holds what someone typed in Excel; put anything
+              useful into the app, then delete the copy.
             </p>
           )}
           {excel.sampleOnly && <p className="mut">Test setting: only the sample team is written to the file, not real reports.</p>}
-          {excel.unknown.length > 0 && (
-            <p>Lines the app can&apos;t use, because the name isn&apos;t on the People sheet or the line is incomplete: {excel.unknown.join("; ")}</p>
-          )}
         </section>
       )}
       {demoMode && (

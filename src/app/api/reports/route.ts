@@ -92,7 +92,7 @@ export async function POST(req: Request) {
         });
     }
     await audit(user.id, "save", keys.join(","));
-    await syncExcel();
+    void syncExcel(); // the report is already saved; the Excel file follows
     return Response.json({ saved: keys });
   } catch (e) {
     return apiError(e);

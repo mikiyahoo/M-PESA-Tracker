@@ -34,14 +34,14 @@ In `.env.local`, set `AUTH_SECRET` to a long random string, set `ADMIN_EMAILS` t
 
 ## Keep the reports in an Excel file (OneDrive)
 
-1. Start OneDrive on the computer that runs the app and wait until the workbook is in the OneDrive folder.
-2. In `.env.local` set `EXCEL_FILE` to its full path. Set `EXCEL_SAMPLE_ONLY=true` to try it with the demo team only.
-3. Restart the app. **Admin → Excel file** shows whether it works, and any line the app can't use.
+1. Start OneDrive on the computer that runs the app and wait until it says it is up to date.
+2. In `.env.local` set `EXCEL_FILE` to the full path of a new file there. The app creates it. Set `EXCEL_SAMPLE_ONLY=true` to try it with the demo team only.
+3. Restart the app. **Admin → Excel file** shows whether it works.
 
-- The app's own database stays the working copy. Every page load reads changes made in Excel; every save is written to Excel.
-- If the same week was changed in both places, the Excel version wins. The replaced version is kept in `.data/excel-replaced.jsonl`.
-- OneDrive does the uploading. While someone has the file open online, the app's saves can wait on this computer, so close it when done. If OneDrive makes a second copy, the Admin page says so.
-- While the file is open in desktop Excel, the app waits and writes later. Personal notes are never written to the file.
+- Share the file **view only**. The app writes it; people read it and make changes in the app. The sheets are locked against accidental typing, without a password.
+- The app's own database is the real store. If someone still changes the file, the app keeps that version in `.data/excel-before.xlsx` and writes its own again.
+- OneDrive does the uploading. If it makes a second copy, the Admin page says so. While the file is open in desktop Excel, the app waits and writes later.
+- Personal notes are never written to the file.
 - New year: make a new workbook and change `EXCEL_FILE`, and set `EXCEL_SINCE` to its first Monday, so older weeks stay in the old file.
 - For a server without OneDrive, the app would have to use Microsoft Graph, which needs an app registration from IT and a signed-in work account.
 
