@@ -51,6 +51,7 @@ In `.env.local`, set `AUTH_SECRET` to a long random string, set `ADMIN_EMAILS` t
 
 - Copy `samples/department-report.xlsx`, put it in a shared folder and set its full path as `DEPARTMENT_FILE`. Without it the page shows the sample.
 - Each department fills in its own sheet every morning. A new sheet with the same layout appears on the page by itself.
+- The page says which teams still show sample data, until the sentence with "Sample data" in row 2 of their sheet is deleted.
 - The app only reads this workbook. The numbers shown first are the ones listed on its "CEO page" sheet.
 
 ## Put a public demo online (Vercel)

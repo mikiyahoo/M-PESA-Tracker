@@ -70,7 +70,7 @@ export default function Today({ data }: { data: Data }) {
         <h1>{decisions ? `${plural(decisions, "decision")} ${decisions === 1 ? "needs" : "need"} you today` : "No decisions are waiting for you"}</h1>
         <p className="lead">
           {date}
-          {data.sample && ". Sample data, all numbers are made up."}
+          {data.sample && `. ${data.sample}`}
         </p>
       </div>
       {top.length > 0 && (

@@ -24,7 +24,8 @@ export type Measure = {
 };
 export type TeamRow = { team: string; goal: Measure | null; stuck: number; reported: boolean; date: string };
 export type Note = { team: string; what: string; details: string; type: string; who: string; date: string };
-export type Today = { sample: boolean; date: string; top: TopThing[]; numbers: Measure[]; teams: TeamRow[]; notes: Note[]; problem: string };
+/** `sample` says which numbers are made up, or is empty. */
+export type Today = { sample: string; date: string; top: TopThing[]; numbers: Measure[]; teams: TeamRow[]; notes: Note[]; problem: string };
 
 const text = (c: Cell | undefined) => String(c ?? "").trim();
 const num = (c: Cell | undefined) => (typeof c === "number" && Number.isFinite(c) ? c : null);
@@ -65,6 +66,8 @@ export function parseDepartments(sheets: { name: string; rows: Cell[][] }[], sam
       date: day(s.rows.find((r) => same(text(r[0]), "Date"))?.[2]),
       measures: section(s.rows, 2).map((r) => measure(s.name, r)),
     }));
+  // A team removes the words "Sample data" from row 2 once its numbers are real
+  const madeUp = depts.filter((d) => /sample data/i.test(text(d.rows[1]?.[0]))).map((d) => d.team);
   // The sample keeps its own day, so it doesn't look old
   const date = sample
     ? (depts
@@ -96,7 +99,7 @@ export function parseDepartments(sheets: { name: string; rows: Cell[][] }[], sam
   const order = new Map(ceo.filter((r) => num(r[0]) !== null).map((r, i) => [text(r[1]).toLowerCase(), i]));
 
   return {
-    sample,
+    sample: !madeUp.length ? "" : madeUp.length === depts.length ? "Sample data, all numbers are made up." : `Still sample data: ${madeUp.join(", ")}.`,
     date,
     top,
     numbers: picked.length ? picked : depts.flatMap((d) => d.measures.slice(0, 1)),
@@ -133,6 +136,6 @@ export async function loadToday(): Promise<Today> {
     // Keep showing the last good version while Excel or OneDrive holds the file
     const problem = "The department workbook can't be read right now. Check that it is in its folder and closed, then reload.";
     if (last) return { ...parseDepartments(last.sheets, !FILE, now), problem };
-    return { sample: !FILE, date: now, top: [], numbers: [], teams: [], notes: [], problem };
+    return { sample: "", date: now, top: [], numbers: [], teams: [], notes: [], problem };
   }
 }
